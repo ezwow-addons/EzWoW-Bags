@@ -781,6 +781,26 @@ local function footerText(snapshot)
     if space.keys > 0 then freeText = freeText .. " · " .. ns.Text("keyring") .. " " .. space.keys end
     return ns.Money(char.money) .. "    " .. freeText
 end
+-- In combat a slot's box can't be moved, resized, shown or hidden. An item that came into a shown slot
+-- (made by using another item, looted) is drawn in the box that slot already has: texture, count and
+-- colours only, so a free slot's small box stays small. The item button on it uses whatever the slot
+-- holds, so the new item can be used there at once; the window is laid out in full after the fight.
+-- (2026-11-29, user: an item made by using another one showed only once the fight was over)
+local function drawInPlace(b, e)
+    b.entry = e
+    b.icon:SetTexture(e.icon or "Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+    b.icon:SetAlpha(e.locked and .45 or 1)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality or 1]
+    b:SetBackdropBorderColor(c and c.r or .2, c and c.g or .3, c and c.b or .35, 1)
+    b.count:SetText((e.count or 0) > 1 and e.count or "")
+    b.tag:SetText(ns.cfg.labels and ns.ItemTag(e) or "")
+    b.level:SetText(ns.cfg.itemLevel and API.IsEquipment(e) and e.level or "")
+    b.level:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    b.fresh:SetShown(ns.storage == "bags" and ns.selected == ns.player and ns.newItems[e.id] == true)
+    b.lock:SetShown(e.id ~= nil and ns.Locks.IsLocked(e.id, ns.selected))
+    b.questBang:SetShown(e.questStart == true)
+    if b.secure then b.secure.ezEntry = e end
+end
 -- Combat update: no anchors, sizes, scale, Show or Hide; counts, icons and cooldowns only.
 local function renderCombat(f)
     ns.layoutPending = true
@@ -789,6 +809,16 @@ local function renderCombat(f)
     if not API.UsableSnapshot() then return end
     for _, b in ipairs(items) do
         local e = b.entry
+        -- a free slot's box, or a single stack's, whose slot now holds another item
+        if b:IsShown() and e and e.bag and e.slot and (e.empty or not e.sources or #e.sources <= 1) then
+            local live = API.Item(e.bag, e.slot)
+            if live and live.id and (e.empty or live.id ~= e.id) then
+                live.bag, live.slot = e.bag, e.slot
+                local fresh = ns.Enrich(ns.Copy(live)); fresh.sources = { live }
+                drawInPlace(b, fresh)
+                e = fresh
+            end
+        end
         if b:IsShown() and e and not e.empty then
             local total, locked = 0, false
             for _, source in ipairs(e.sources or { e }) do
@@ -808,9 +838,9 @@ local function renderCombat(f)
         end
     end
 end
--- While the mouse is over the window, a change in the bags keeps every icon where it is: a sold or moved
--- item leaves its place dimmed and empty, an item that comes into a shown slot appears in that place, and
--- counts change in place. The window is laid out again once the mouse leaves it (Core/Events.lua).
+-- While the mouse is over the window, a change in the bags keeps every icon where it is: a sold or sent
+-- item leaves its place dimmed and empty and counts change in place. The window is laid out again once
+-- the mouse leaves it (Core/Events.lua), and at once when an item comes in (renderHold).
 -- (2026-11-26, user: icons moved as counts and the list changed, so clicks hit the wrong item and sold it)
 -- Not while the game's sort or a move queue reshuffles the bags (2026-11-26: after "sort" every held place
 -- showed whatever had moved into its slot, items in the wrong sections); a burst of bag changes keeps it off.
@@ -820,43 +850,77 @@ end
 -- Only where a click hands an item over (merchant, mail, trade, auction house, bank); not while an item is
 -- on the cursor or just after it was put down (2026-11-26: a drag to another bag left the item drawn among
 -- the empty slots and an empty box in its section).
+-- A hand-over is on only while the game's own window for it shows. The open / close events alone left the
+-- mail flag on after the mailbox was closed; from then on the icons were held in place whenever the mouse
+-- was over the bag window, so an item made by using another one did not appear until the mouse left the
+-- window, "sort" was pressed or a fight ended (2026-11-29, user; seen in game: mail = true with no mailbox).
+-- (The bank is left to its events: this addon shows the bank itself, the game's bank window may be away.)
+local HANDOVER_WINDOWS = { merchant = { "MerchantFrame" }, mail = { "MailFrame" }, trade = { "TradeFrame" },
+    auction = { "AuctionHouseFrame", "AuctionFrame" } }
+function ns.HandoverOpen()
+    local st = ns.state or {}
+    if st.bank then return true end
+    for key, names in pairs(HANDOVER_WINDOWS) do
+        if st[key] then
+            local known, shown = false, false
+            for _, name in ipairs(names) do
+                local w = _G[name]
+                if type(w) == "table" and type(w.IsShown) == "function" then
+                    known = true
+                    local ok, isShown = pcall(w.IsShown, w)
+                    if ok and isShown then shown = true end
+                end
+            end
+            -- (no such window on this client: the events are all there is)
+            if shown or not known then return true end
+        end
+    end
+    return false
+end
 function ns.HoldPlaces()
     local f = ns.window
     if not f or not f:IsShown() or ns.mode == "prices" or not API.UsableSnapshot() then return false end
-    local st = ns.state or {}
-    if not (st.merchant or st.mail or st.trade or st.auction or st.bank) then return false end
+    if not ns.HandoverOpen() then return false end
     if ns.moveQueue or API.CursorBusy() or GetTime() < (ns.noHoldUntil or 0) then return false end
     return f:IsMouseOver() and true or false
 end
--- more places than this that now hold another item: a reshuffle, laid out in full instead
-local HOLD_MAX_NEW = 3
+-- Only what leaves or changes its count is kept in place. An item that came into a slot (made by using
+-- another item, looted, bought, taken from the mail) is shown at once in its own section, whatever window
+-- is open: the window is laid out in full (2026-11-29, user: "생성된 아이템은 메일함 상관없이 그냥 새로
+-- 보여야"; before, it was drawn in the free slot's small box at the bottom, or not at all).
 local function renderHold(f)
-    local changed = 0
+    local boxed = {}
     for _, b in ipairs(items) do
         local e = b.entry
-        if b:IsShown() and e and e.bag and e.slot and b.place then
-            local live = API.Item(e.bag, e.slot)
-            if live and live.id and (e.empty or live.id ~= e.id) then changed = changed + 1 end
+        if b:IsShown() and e then
+            if e.bag and e.slot and b.place then
+                local live = API.Item(e.bag, e.slot)
+                if live and live.id and (e.empty or live.id ~= e.id) then return false end
+            end
+            for _, source in ipairs(e.sources or { e }) do
+                if source.bag and source.slot then boxed[source.bag .. ":" .. source.slot] = true end
+            end
+            if e.bag and e.slot then boxed[e.bag .. ":" .. e.slot] = true end
         end
     end
-    if changed > HOLD_MAX_NEW then return false end
+    -- (an item in a slot that has no box on the window: free slots not drawn, a section folded)
+    local snapshot = ns.Snapshot()
+    for _, item in ipairs(snapshot and snapshot.items or {}) do
+        if item.bag and item.slot and not boxed[item.bag .. ":" .. item.slot] then return false end
+    end
     ns.holdPending = true
-    f.footer:SetText(footerText(ns.Snapshot()))
-    for index, b in ipairs(items) do
+    f.footer:SetText(footerText(snapshot))
+    for _, b in ipairs(items) do
         local e, place = b.entry, b.place
-        if b:IsShown() and e and e.bag and e.slot and place then
+        if b:IsShown() and e and e.bag and e.slot and place and not e.empty then
             local live = API.Item(e.bag, e.slot)
-            if live and live.id and (e.empty or live.id ~= e.id) then
-                live.bag, live.slot = e.bag, e.slot
-                local fresh = ns.Enrich(ns.Copy(live)); fresh.sources = { live }
-                renderItem(fresh, index, place[1], place[2], place[3], place[4], place[5])
-            elseif not live and not e.empty then
+            if not live then
                 e.count, e.locked = 0, false
                 if not place[5] then placeButton(b, place[1], place[2], place[3], place[4], true) end
                 b.count:SetText(""); b.icon:SetAlpha(.18)
                 b.lock:Hide(); b.questBang:Hide(); b.fresh:Hide(); b.level:SetText(""); b.tag:SetText("")
                 if b.secure then updateCooldown(b.secure, e, true) end
-            elseif live and not e.empty then
+            else
                 e.count, e.locked = live.count or 0, live.locked
                 b.count:SetText(e.count > 1 and e.count or ""); b.icon:SetAlpha(live.locked and .45 or 1)
                 if b.secure then updateCooldown(b.secure, e, false) end

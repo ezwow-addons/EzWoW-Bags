@@ -12,8 +12,18 @@ local events = { "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE_DE
     "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_MONEY", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BAG_CONTAINER_UPDATE", "BANK_TABS_CHANGED",
     "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_ITEM_LIST_UPDATE", "REPLICATE_ITEM_LIST_UPDATE",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "TRADE_SHOW", "TRADE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_COOLDOWN",
-    "QUEST_ACCEPTED", "QUEST_REMOVED" }
+    "QUEST_ACCEPTED", "QUEST_REMOVED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }
 for _, event in ipairs(events) do pcall(frame.RegisterEvent, frame, event) end
+-- the window a closed interaction belonged to (its own close event does not always come: the mail flag
+-- stayed on after the mailbox was closed, 2026-11-29)
+local function closedInteraction(kind)
+    local types = Enum and Enum.PlayerInteractionType
+    if type(types) ~= "table" or kind == nil then return nil end
+    if kind == types.MailInfo then return "mail" end
+    if kind == types.Merchant then return "merchant" end
+    if kind == types.TradePartner then return "trade" end
+    return nil
+end
 -- Default bag replacement. The Blizzard bag functions are never replaced (other default UI code
 -- calls them); they are post-hooked, and the default bag frames are kept out of sight (below).
 -- Post-hooks of nested calls run before the outer one, so the hooks only record what happened and
@@ -284,7 +294,15 @@ frame:SetScript("OnEvent", function(_, event, arg, success)
     elseif event == "MAIL_SHOW" then ns.state.mail = true
     elseif event == "MAIL_CLOSED" then ns.state.mail = false; ns.moveQueue = nil; ns.Refresh()
     elseif event == "TRADE_SHOW" then ns.state.trade = true
-    elseif event == "TRADE_CLOSED" then ns.state.trade = false; ns.moveQueue = nil; ns.Refresh() end
+    elseif event == "TRADE_CLOSED" then ns.state.trade = false; ns.moveQueue = nil; ns.Refresh()
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local key = closedInteraction(arg)
+        if key and ns.state[key] then
+            ns.state[key] = false; ns.moveQueue = nil
+            if key == "merchant" then ns.Merchant.OnClosed() end
+            ns.Refresh()
+        end
+    end
 end)
 local elapsed, scanElapsed, shareElapsed = 0, 0, 0
 frame:SetScript("OnUpdate", function(_, dt)
