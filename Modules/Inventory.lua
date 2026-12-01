@@ -24,6 +24,13 @@ function ns.ProfessionText(id)
     if not row then return tostring(id) end
     return row[ns.LangIndex()] or row[2]
 end
+-- what a search looks at: name, type and the professions that use the item
+function ns.SetSearchText(e)
+    local uses, text = ns.ReagentUses[e.id], {}
+    if uses then for _, skill in ipairs(uses) do text[#text + 1] = ns.ProfessionText(skill) end end
+    e.professionText = table.concat(text, "/")
+    e.searchText = table.concat({ e.name, e.type, e.subType, e.professionText, e.quest and ns.T("quest") or "" }, " ")
+end
 function ns.Enrich(e)
     local name, link, quality, level, _, itemType, subType, _, equipLoc, icon, sellPrice, classID, subClassID, bindType = API.Info(e.link or e.id)
     if not classID or not equipLoc then
@@ -44,10 +51,7 @@ function ns.Enrich(e)
     e.type, e.subType, e.classID, e.subClassID = itemType or e.type or "", subType or e.subType or "", classID or e.classID, subClassID or e.subClassID
     e.icon, e.equipLoc, e.sellPrice = icon or e.icon, equipLoc or e.equipLoc, sellPrice or e.sellPrice
     e.bindType = bindType or e.bindType
-    local uses, text = ns.ReagentUses[e.id], {}
-    if uses then for _, skill in ipairs(uses) do text[#text + 1] = ns.ProfessionText(skill) end end
-    e.professionText = table.concat(text, "/")
-    e.searchText = table.concat({ e.name, e.type, e.subType, e.professionText, e.quest and ns.T("quest") or "" }, " ")
+    ns.SetSearchText(e)
     return e
 end
 local function tooltipFlags(e)
