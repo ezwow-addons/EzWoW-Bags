@@ -1,7 +1,7 @@
-# v0.1.50
+# v0.1.51
 
 ### 한국어
-- 아이템을 사용하거나 새로 획득하면 가방에 바로 표시됩니다. 우편함을 닫은 뒤에도 아이콘 위치가 고정되던 문제를 수정했습니다.
+- 시세 탭 검색이 중간에 멈춘 것처럼 보이던 문제를 고치고 검색을 빠르게 했습니다.
 
 ### English
-- Newly acquired items appear immediately, including items created on use. Fixed bag slots staying locked after closing the mailbox.
+- Fixed the price tab search appearing to stop partway, and made it faster.
