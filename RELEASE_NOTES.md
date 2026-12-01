@@ -1,7 +1,7 @@
-# v0.1.51
+# v0.1.52
 
 ### 한국어
-- 시세 탭 검색이 중간에 멈춘 것처럼 보이던 문제를 고치고 검색을 빠르게 했습니다.
+- 시세 탭 검색이 오래 걸리던 문제를 수정했습니다. 시세 아이템의 이름을 저장해 두고 찾습니다.
 
 ### English
-- Fixed the price tab search appearing to stop partway, and made it faster.
+- Fixed slow searches in the price tab. Names of priced items are now kept and searched directly.
