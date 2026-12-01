@@ -1041,7 +1041,10 @@ function ns.Render(bagChange)
         end
         if graphID and f.graph then ns.PriceGraph.Draw(f.graph, graphID) end
         if catalog.error then f.status:SetText(ns.Text("queryError") .. catalog.error)
-        elseif not catalog.done then f.status:SetText(ns.T("search") .. " … " .. (catalog.cursor - 1) .. "/" .. #catalog.ids) end
+        else
+            local searching = ns.PriceCatalog.StatusText(catalog)
+            if searching then f.status:SetText(searching) end
+        end
         f.footer:SetText(ns.T("prices") .. " · " .. #catalog.rows .. " · " .. ns.market .. "   |cff8398a6" .. ns.Text("priceClickHint") .. "|r")
         for _, label in ipairs(ns.content.freeLabels or {}) do label:Hide() end
     else

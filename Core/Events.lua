@@ -266,7 +266,7 @@ frame:SetScript("OnEvent", function(_, event, arg, success)
             ns.PriceCatalog.MetadataReady(arg)
             if ns.waitingInventory[arg] then ns.waitingInventory[arg] = nil; ns.Dirty() end
             if ns.visiblePriceWaiting and ns.visiblePriceWaiting[arg] then ns.visiblePriceWaiting[arg] = nil; ns.viewDirty = true end
-        end
+        else ns.PriceCatalog.MetadataFailed(arg) end
     elseif event == "PLAYER_MONEY" then
         local char = ns.db.characters[ns.player]; if char then char.money = GetMoney() end; ns.Refresh(true)
     elseif event == "BANKFRAME_OPENED" then
