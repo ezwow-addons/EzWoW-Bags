@@ -41,9 +41,9 @@ WoW Forever (`Interface: 16001`) · `/ezbags`, `/ezb`
 | ② | 검색 | 이름·종류·용도로 찾습니다. `ilvl>=50`, `rarity=rare`, `AND / OR / NOT`, 괄호, 따옴표를 쓸 수 있습니다. 검색 중에는 칸 테두리가 강조색이 되고, 오른쪽 × 버튼으로 바로 지웁니다. |
 | ③ | 캐릭터 선택 | 같은 서버의 다른 캐릭터를 고르면 그 캐릭터가 마지막으로 저장한 가방·은행을 **보기 전용**으로 보여 줍니다. 은행은 그 캐릭터로 은행을 한 번 열어야 저장됩니다. |
 | ④ | 분류 목록 | 누르면 그 분류만 보여 줍니다. 오른쪽 클릭은 분류 메뉴입니다. 아이템을 끌어다 놓으면 그 사용자 분류에 넣습니다. |
-| ⑤ | 분류 머리글 | 누르면 접고 펼칩니다. 오른쪽 클릭: 고정 · 숨김 · 끄기, 사용자 분류 순서·검색식·삭제, 은행·우편·거래·상인으로 옮기기. 시세를 아는 아이템은 합계(≈)를 보여 줍니다. |
+| ⑤ | 분류 머리글 | 누르면 접고 펼칩니다. 오른쪽 클릭: 고정 · 숨김 · 끄기, 사용자 분류 순서·검색식·삭제, 은행·우편·거래·상인으로 옮기기. 시세를 아는 아이템은 합계(≈)를 보여 줍니다. **재료 가방**에 든 아이템은 열쇠 앞의 따로 된 분류에 모이고, 빈 칸 표시를 켜면 재료 가방의 빈 칸도 그 안에 나옵니다(끄기를 누르면 원래 분류로 돌아감). |
 | ⑥ | 아이템 | 아이콘 위에 용도(**비귀속 · 퀘 · 책 · 전문 기술**), 오른쪽 위에 장비 레벨, 왼쪽 아래에 새 아이템 초록 점과 **잠금 자물쇠**를 표시합니다. 왼쪽 클릭 집기, **오른쪽 클릭 사용**(물약·음식·귀환석 등, 전투 중에도), Shift 클릭 링크·나누기, **Ctrl+Alt+클릭 잠금**. 현재 캐릭터의 실제 가방과 열린 은행에서만 동작합니다. |
-| ⑦ | 가방 아이콘 · 정리 | 열쇠고리 → 재료 가방 → 가방 4·3·2·1 → 배낭 순서. 빈 칸 수를 표시하고, 아이템을 끌어 놓으면 그 가방에 넣습니다. 위에는 골드와 빈 칸 합계, 아래쪽 **정리**는 게임의 가방 정리, **새 아이템 ✓**는 초록 점을 지웁니다. |
+| ⑦ | 가방 아이콘 · 정리 | 열쇠고리 → 재료 가방 → 가방 4·3·2·1 → 배낭 순서. 빈 칸 수를 표시하고, 아이템을 끌어 놓으면 그 가방에 넣습니다. 위에는 골드와 빈 칸 합계, 그 아래에 게임의 화폐 창에서 **소지품에 표시**한 화폐(아이콘·수량, 마우스를 올리면 설명)가 나옵니다. 아래쪽 **정리**는 게임의 가방 정리, **새 아이템 ✓**는 초록 점을 지웁니다. |
 | ⑧ | 툴팁 | 쓰이는 전문 기술, 잠금 상태, 경매장 단가와 **최근 7일 평균 대비 변화(▲/▼)**, 수집 시각, 같은 서버 캐릭터별 가방·은행 보유 수. 이 애드온이 넣은 줄 아래에 작은 회색 "EzWoW - Bags" 표시가 붙습니다. |
 | ⑨ | 시세 그래프 | 시세 탭에서 아이템을 누르면 **최근 30일 동안 조회할 때마다의 최저가**(선과 점)와 등록 수량(막대)을 그래프로 보여 줍니다. 날짜 위에 마우스를 올리면 그날의 가장 낮은 값이 나옵니다. 판매 목록의 **최근 시세**는 마지막으로 조회했을 때의 최저가입니다. |
 | ⑩ | 시세 목록 | **전체 시세 수집**(경매장 전체) 또는 **가방 아이템 조회**(가방에 있는 아이템만). 경매장이 열려 있어야 합니다. 왼쪽에서 아이템 종류로 거를 수 있고, 줄을 오른쪽 클릭하면 구매 창에서 찾습니다. |
@@ -119,7 +119,7 @@ WoW Forever (`Interface: 16001`) · `/ezbags`, `/ezb`
 
 ### 저장 데이터
 
-- `EzWoW_BagsDB`: 설정, 캐릭터별 가방·은행·골드, 서버·진영별 경매 시세와 날짜별 시세 기록, 캐릭터별·계정 전체 잠금 목록, 판매 목록의 체크 상태.
+- `EzWoW_BagsDB`: 설정, 캐릭터별 가방·은행·골드·화폐, 서버·진영별 경매 시세와 날짜별 시세 기록, 캐릭터별·계정 전체 잠금 목록, 판매 목록의 체크 상태.
 - 시세는 즉시구매 가격을 수량으로 나눈 **최저 단가**와 수집 시각입니다. 현재 살 수 있는 가격을 보장하지 않습니다.
 - 전문 기술 용도는 EzWoW - Profession Recipes의 포에버 제조법 데이터에서 뽑은 재료 529종입니다(따로 설치할 필요 없음).
 
@@ -166,9 +166,9 @@ A bag addon that shows your bags and bank in one window, **grouped by category**
 | ② | Search | Name, type or purpose. Supports `ilvl>=50`, `rarity=rare`, `AND / OR / NOT`, brackets and quotes. While searching the box border lights up; the × button on the right clears it. |
 | ③ | Character picker | Pick another character on the same realm to see its last saved bags and bank, **read only**. A bank is saved once you open it on that character. |
 | ④ | Category list | Click to show only that category; right-click for its menu; drop an item on a custom category to put it there. |
-| ⑤ | Category header | Click to collapse. Right-click: pin · hide · disable, custom category order/search/delete, move to bank · mail · trade · vendor. Shows a total (≈) for items with a known price. |
+| ⑤ | Category header | Click to collapse. Right-click: pin · hide · disable, custom category order/search/delete, move to bank · mail · trade · vendor. Shows a total (≈) for items with a known price. Items in the **reagent bag** get a category of their own before the keys, with the bag's free slots in it when free slots are shown (disable it to put them back in their categories). |
 | ⑥ | Items | Purpose label on the icon (**BoE · Q · Recipe · professions**), item level top right, green dot for new items and a **padlock** for locked items bottom left. Left-click picks up, **right-click uses** (potions, food, Hearthstone — also in combat), Shift-click links or splits, **Ctrl+Alt+click locks**. Works on your current character's real bags and an open bank. |
-| ⑦ | Bag icons · Sort | Keyring → reagent bag → bags 4·3·2·1 → backpack, with free slot counts; drop an item on a bag to put it there. Gold and free-slot totals above; **Sort** uses the game's own bag sort, **New ✓** clears the green dots. |
+| ⑦ | Bag icons · Sort | Keyring → reagent bag → bags 4·3·2·1 → backpack, with free slot counts; drop an item on a bag to put it there. Gold and free-slot totals above, and under the gold the currencies ticked **Show on Backpack** in the game's currency window (icon and amount, hover for details); **Sort** uses the game's own bag sort, **New ✓** clears the green dots. |
 | ⑧ | Tooltip | Professions that use the item, lock state, auction unit price with the **change against the 7-day average (▲/▼)** and when it was seen, per-character bag and bank counts on the realm. A small grey "EzWoW - Bags" tag follows the lines this addon adds. |
 | ⑨ | Price graph | Click an item on the Prices tab to see its **lowest price at every lookup of the last 30 days** (line and dots) and the listed quantity (bars). Hover a day for its lowest value. The **recent price** in the sell list is the lowest price of the latest lookup. |
 | ⑩ | Price list | **Full scan** (whole auction house) or **Scan bag items**. The auction house must be open. Filter by item class on the left; right-click a row to find it in the buy panel. |
@@ -244,7 +244,7 @@ While the bank, mail, trade or a vendor is open, right-click a header → pick t
 
 ### Saved data
 
-- `EzWoW_BagsDB`: settings, every character's bags, bank and gold, auction prices and price history (one record per lookup) per realm and faction, per-character and account-wide item locks, the check marks of the sell list.
+- `EzWoW_BagsDB`: settings, every character's bags, bank, gold and currencies, auction prices and price history (one record per lookup) per realm and faction, per-character and account-wide item locks, the check marks of the sell list.
 - A price is the lowest buyout per item and the time it was seen — not a guarantee of what you can buy now.
 - Profession use comes from the WoW Forever recipe data of EzWoW - Profession Recipes (529 reagents; no need to install it).
 

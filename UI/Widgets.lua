@@ -17,6 +17,7 @@ UI.icons = {
     materials = "Interface\\Icons\\INV_Fabric_Linen_01", recipe = "Interface\\Icons\\INV_Scroll_03",
     quest = "Interface\\Icons\\INV_Misc_Book_09", other = "Interface\\Icons\\INV_Misc_Bag_10",
     junk = "Interface\\Icons\\INV_Misc_Bone_01", new = "Interface\\Icons\\INV_Misc_EngGizmos_17",
+    reagentBag = "Interface\\Icons\\INV_Misc_Bag_10_Green",
     custom = "Interface\\Icons\\INV_Misc_Note_01", stop = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
 }
 function UI.CategoryIcon(id) return UI.icons[id or "bags"] or UI.icons.custom end
@@ -218,6 +219,7 @@ function UI.Menu(title, entries)
         menu = UI.Frame("Frame", nil, UIParent); ns.menu = menu
         menu.buttons = {}; menu.label = UI.Label(menu, ""); menu.label:SetPoint("TOPLEFT", 12, -12)
         UI.Surface(menu)
+        menu:EnableMouse(true)   -- a click on the drawn menu stays on it
     end
     menu:SetFrameStrata("DIALOG"); menu:SetSize(280, 42 + #entries * 28)
     menu:ClearAllPoints(); menu:SetPoint("CENTER"); menu.label:SetText(title)

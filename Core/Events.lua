@@ -12,8 +12,25 @@ local events = { "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE_DE
     "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_MONEY", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BAG_CONTAINER_UPDATE", "BANK_TABS_CHANGED",
     "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_ITEM_LIST_UPDATE", "REPLICATE_ITEM_LIST_UPDATE",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "TRADE_SHOW", "TRADE_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_COOLDOWN",
-    "QUEST_ACCEPTED", "QUEST_REMOVED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }
+    "QUEST_ACCEPTED", "QUEST_REMOVED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "CURRENCY_DISPLAY_UPDATE" }
 for _, event in ipairs(events) do pcall(frame.RegisterEvent, frame, event) end
+-- "Show on Backpack" ticked or cleared in the game's currency window sends no event: the currency line
+-- under the gold follows the game's own call (post-hooked, never replaced)
+local function currenciesPicked()
+    if not ns.ready then return end
+    ns.SaveCurrencies()
+    if ns.window and ns.window:IsShown() then ns.RenderCurrencies() end
+end
+if type(C_CurrencyInfo) == "table" then
+    for _, name in ipairs({ "SetCurrencyBackpack", "SetCurrencyBackpackByID" }) do
+        if type(C_CurrencyInfo[name]) == "function" then
+            pcall(hooksecurefunc, C_CurrencyInfo, name, function()
+                currenciesPicked()
+                if C_Timer and C_Timer.After then C_Timer.After(.2, currenciesPicked) end
+            end)
+        end
+    end
+end
 -- the window a closed interaction belonged to (its own close event does not always come: the mail flag
 -- stayed on after the mailbox was closed, 2026-11-29)
 local function closedInteraction(kind)
@@ -267,6 +284,9 @@ frame:SetScript("OnEvent", function(_, event, arg, success)
             if ns.waitingInventory[arg] then ns.waitingInventory[arg] = nil; ns.Dirty() end
             if ns.visiblePriceWaiting and ns.visiblePriceWaiting[arg] then ns.visiblePriceWaiting[arg] = nil; ns.viewDirty = true end
         else ns.PriceCatalog.MetadataFailed(arg) end
+    elseif event == "CURRENCY_DISPLAY_UPDATE" then
+        -- the currency line under the gold; the rest of the window stays as it is
+        if ns.SaveCurrencies() and ns.window and ns.window:IsShown() then ns.RenderCurrencies() end
     elseif event == "PLAYER_MONEY" then
         local char = ns.db.characters[ns.player]; if char then char.money = GetMoney() end; ns.Refresh(true)
     elseif event == "BANKFRAME_OPENED" then

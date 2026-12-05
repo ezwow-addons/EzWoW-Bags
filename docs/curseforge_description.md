@@ -21,7 +21,7 @@ A bag addon for WoW Forever that shows your bags and bank in one window, grouped
 
 ### One bag window
 - Bags (and the bank) in one window, grouped into categories: equipment, consumables, materials, quest items, recipes, junk and your own custom categories.
-- Three views: **Sections**, **Grid** and **List**; sort items by name or quality. Categories keep a fixed order (consumables, equipment, materials, quest, other, keys last), side-by-side categories line up, and icons stay in place while the mouse is over the window. Items in the reagent bag or a profession bag (herbs, enchanting, mining ...) have a green outer box; empty slots are small boxes.
+- Three views: **Sections**, **Grid** and **List**; sort items by name or quality. Categories keep a fixed order (consumables, equipment, materials, quest, other, keys last), side-by-side categories line up, and icons stay in place while the mouse is over the window. The reagent bag is a category of its own; items in it or in a profession bag (herbs, enchanting, mining ...) have a green outer box; empty slots are small boxes.
 - Category list on the left: click to show one category, right-click for its menu, drop an item on a custom category to put it there.
 - Category headers fold and unfold; right-click to pin, hide or disable, or to move the whole category to the bank, mail, trade or a vendor one stack at a time.
 - Bag icons with free slot counts (keyring, bags 4·3·2·1, backpack); drop an item on a bag to put it there.
@@ -61,6 +61,7 @@ A bag addon for WoW Forever that shows your bags and bank in one window, grouped
 - **Hold Shift** while opening the vendor to skip both this time.
 
 ### Gold and trades
+- **Currencies under the gold**: the currencies ticked "Show on Backpack" in the game's currency window, with icon and amount (alts too).
 - **Money in chat**: each time gold comes in or goes out, the amount and the reason (selling, buying, repair, flights, trainers, mail, auction house, trade, quests…).
 - **Trade summary whisper**: after a trade, the items and gold that changed hands are whispered to the other player. Both can be turned off.
 
@@ -112,7 +113,7 @@ WoW Forever용 가방 애드온입니다. 가방·은행을 하나의 창에서 
 
 ### 통합 가방 창
 - 가방(과 은행)을 한 창에서 장비·소모품·재료·퀘스트·제조법·잡동사니와 사용자 분류로 나눠 보여 줍니다.
-- **분류 · 전체 · 목록** 세 가지 보기, 아이템 정렬(이름·등급). 분류는 소모품·장비·재료·퀘스트·기타 순(열쇠는 맨 뒤)으로 자리가 고정되고, 옆 분류와 제목 높이를 맞추며, 마우스가 창 위에 있는 동안 아이콘이 움직이지 않습니다. 재료 가방·전문기술 가방(약초·마법부여·채광 등)에 든 아이템은 초록 바깥 테두리, 빈 칸은 작은 상자로 보입니다.
+- **분류 · 전체 · 목록** 세 가지 보기, 아이템 정렬(이름·등급). 분류는 소모품·장비·재료·퀘스트·기타 순(열쇠는 맨 뒤)으로 자리가 고정되고, 옆 분류와 제목 높이를 맞추며, 마우스가 창 위에 있는 동안 아이콘이 움직이지 않습니다. 재료 가방은 따로 된 분류로 보이고, 재료 가방·전문기술 가방(약초·마법부여·채광 등)에 든 아이템은 초록 바깥 테두리, 빈 칸은 작은 상자로 보입니다.
 - 왼쪽 분류 목록: 누르면 그 분류만 표시, 오른쪽 클릭은 분류 메뉴, 아이템을 끌어 놓으면 사용자 분류에 넣기.
 - 분류 머리글은 접고 펼칠 수 있고, 오른쪽 클릭으로 고정·숨김·끄기, 은행·우편·거래·상인으로 한 묶음씩 옮기기.
 - 가방 아이콘과 빈 칸 수(열쇠고리, 가방 4·3·2·1, 배낭). 아이템을 가방 아이콘에 끌어 놓으면 그 가방에 넣습니다.
@@ -152,6 +153,7 @@ WoW Forever용 가방 애드온입니다. 가방·은행을 하나의 창에서 
 - 상점을 열 때 **Shift**를 누르고 있으면 이번에는 둘 다 건너뜁니다.
 
 ### 돈과 거래
+- **골드 아래 화폐**: 게임의 화폐 창에서 "소지품에 표시"한 화폐를 아이콘과 수량으로 보여 줍니다(부캐도).
 - **돈 출입 알림**: 돈이 들어오거나 나갈 때마다 금액과 이유(판매·구매·수리·비행·교관·우편·경매장·거래·퀘스트 등)를 채팅창에 알려 줍니다.
 - **거래 내역 귓속말**: 거래를 마치면 주고받은 물건과 금액을 상대에게 귓속말로 보냅니다. 두 기능 모두 끌 수 있습니다.
 

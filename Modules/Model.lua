@@ -1,5 +1,6 @@
 local _, ns = ...
 function ns.CategoryName(id)
+    if id == "reagentBag" then return ns.Text("reagentBag") end
     for _, c in ipairs(ns.cfg.custom) do if c.id == id then return c.name end end
     return ns.T(id)
 end
@@ -45,6 +46,34 @@ function ns.BuildModel(snapshot, query)
         return a.slot < b.slot
     end
     for _, s in ipairs(sections) do table.sort(s.items, sortItems) end
+    -- The reagent bag's section (ns.Category) stays while the bag is empty and, with free slots shown, holds the
+    -- bag's free slots after its items, so the bag reads as one box (2026-12-05, user). Only on a whole view of
+    -- the bags drawn by sections; the window then leaves them out of the free slots below (UI/Window.lua).
+    local reagentCfg = ns.CategoryConfig("reagentBag")
+    if (query == nil or query == "") and ns.storage == "bags" and ns.cfg.view == "sections"
+        and not reagentCfg.disabled and not reagentCfg.hidden
+        and (not ns.filterCategory or ns.filterCategory == "reagentBag") then
+        local hasBag, free = false, {}
+        for _, container in ipairs(snapshot and snapshot.containers or {}) do
+            if ns.BagKind(container, "bags") == "reagent" then hasBag = true end
+        end
+        for _, slot in ipairs(snapshot and snapshot.free or {}) do
+            if ns.BagKind(slot, "bags") == "reagent" then
+                hasBag = true
+                if ns.cfg.emptySlots then free[#free + 1] = ns.Copy(slot) end
+            end
+        end
+        if hasBag then
+            local section = map.reagentBag
+            if not section then
+                section = { id = "reagentBag", name = ns.CategoryName("reagentBag"), items = {}, count = 0, value = 0,
+                            priced = 0, pinned = reagentCfg.pinned }
+                map.reagentBag = section; sections[#sections + 1] = section
+            end
+            for _, slot in ipairs(free) do section.items[#section.items + 1] = slot end
+            if ns.cfg.emptySlots then section.freeKind = "reagent" end
+        end
+    end
     -- The main sections keep their place even while empty (a whole view, not a search or one category),
     -- so the sections after them never move up or down (2026-11-26)
     if (query == nil or query == "") and not ns.filterCategory then
@@ -68,14 +97,16 @@ end
 -- A fixed section order, so a count that changes never moves a section (2026-11-26, user: consumables,
 -- equipment, materials, quest, other, keys last). Pinned sections still come first.
 ns.MAIN_SECTIONS = { "consumable", "equipment", "materials", "quest", "other" }
-local SECTION_RANK = { consumable = 1, equipment = 2, materials = 3, quest = 4, other = 5, recipe = 6, junk = 7, new = 900, keys = 1000 }
+local SECTION_RANK = { consumable = 1, equipment = 2, materials = 3, quest = 4, other = 5, recipe = 6, junk = 7, new = 900,
+    reagentBag = 950, keys = 1000 }
 -- The sections in rows across the side-by-side columns (UI/Window.lua lines the headers of a row up);
--- the keys always on a row of their own (user, 2026-11-26)
+-- the keys always on a row of their own (user, 2026-11-26), the reagent bag too (2026-12-05)
+local OWN_ROW = { keys = true, reagentBag = true }
 function ns.SectionRows(sections, lanes)
     lanes = math.max(1, tonumber(lanes) or 1)
     local rows, row = {}, {}
     for _, section in ipairs(sections) do
-        if section.id == "keys" then
+        if OWN_ROW[section.id] then
             if #row > 0 then rows[#rows + 1] = row end
             rows[#rows + 1], row = { section }, {}
         else

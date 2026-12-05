@@ -141,8 +141,50 @@ function ns.ScanStorage(storage)
     if UnitSex then char.sex = UnitSex("player") end
     char[storage], char.money, char.seen = snapshot, GetMoney(), time()
     ns.db.characters[ns.player] = char
+    if char.currencies == nil then ns.SaveCurrencies() end
     if isBag then ns.hasInitialScan = true end
     return snapshot
+end
+-- The currencies shown on the backpack (the game's currency window, "Show on Backpack"), kept per character so
+-- another character's bags show theirs too (2026-12-04 user: "가방에 주화들 보여줘야겟다", under the gold).
+function ns.ReadCurrencies()
+    local list = {}
+    local info = C_CurrencyInfo and C_CurrencyInfo.GetBackpackCurrencyInfo
+    local old = _G.GetBackpackCurrencyInfo
+    if type(info) ~= "function" and type(old) ~= "function" then return nil end
+    for i = 1, 20 do
+        local id, name, icon, count
+        if type(info) == "function" then
+            local ok, c = pcall(info, i)
+            if not ok or type(c) ~= "table" then break end
+            id, name, icon, count = c.currencyTypesID, c.name, c.iconFileID, c.quantity
+        else
+            local ok, n, q, ic, cid = pcall(old, i)
+            if not ok or n == nil then break end
+            id, name, icon, count = cid, n, ic, q
+        end
+        count = tonumber(count)
+        if count and count == count then
+            list[#list + 1] = { id = tonumber(id), name = type(name) == "string" and name or nil,
+                icon = (type(icon) == "number" or type(icon) == "string") and icon or nil,
+                count = math.max(0, math.min(2000000000, math.floor(count))) }
+        end
+    end
+    return list
+end
+-- Saved for this character (once it has been scanned); true when the list changed.
+function ns.SaveCurrencies()
+    local list = ns.ReadCurrencies()
+    local char = list and ns.db and ns.db.characters[ns.player]
+    if not char then return false end
+    local function key(t)
+        local parts = {}
+        for i, c in ipairs(t or {}) do parts[i] = tostring(c.id) .. ":" .. tostring(c.count) .. ":" .. tostring(c.icon) end
+        return table.concat(parts, ",")
+    end
+    local changed = type(char.currencies) ~= "table" or key(char.currencies) ~= key(list)
+    char.currencies = list
+    return changed
 end
 function ns.BagKind(container, storage)
     if container.kind then return container.kind end
@@ -202,7 +244,14 @@ function ns.CachedCounts(id)
     table.sort(out, function(a, b) return a.key < b.key end)
     return out
 end
+-- The reagent bag is a section of its own (2026-12-05, user): what sits there shows apart from the rest, before
+-- every other rule. "Disable" on its header puts those items back into their sections.
+function ns.InReagentSection(e)
+    local reagent = API.ReagentBag()
+    return ns.storage == "bags" and reagent ~= nil and e.bag == reagent and not ns.CategoryConfig("reagentBag").disabled
+end
 function ns.Category(e)
+    if ns.InReagentSection(e) then return "reagentBag" end
     local assigned = ns.cfg.assignments[e.id]
     if assigned then
         for _, c in ipairs(ns.cfg.custom) do if c.id == assigned then return assigned end end

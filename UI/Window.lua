@@ -78,6 +78,9 @@ if not (_G.EzWoWTooltipTagSizer and (tonumber(_G.EzWoWTooltipTagSizer.version) o
 end
 local UI, API = ns.UI, ns.API
 local items, headers, sidebar, bagButtons = {}, {}, {}, {}
+-- the drawn slot buttons are built ahead by the warm-up and on demand while drawing (itemButton below); one
+-- full draw keeps its building budget in buildPass
+local itemButton, buildItemButton, buildPass
 -- Live bag/bank slots use Blizzard's secure item button so right-click can use potions,
 -- food and other items (also in combat). It sits invisibly on top of the drawn slot.
 local secureSlots, holders, secureCount = {}, {}, 0
@@ -194,6 +197,7 @@ end
 -- opened) out of combat, a few per frame, so a first opening in combat has usable slots.
 local warmQueue, warmQueued, warmHead, warmTail, warmFrame = {}, {}, 1, 0, nil
 local WARM_BUDGET_MS, WARM_FALLBACK_COUNT = 4, 8
+local warmVisual = 0   -- drawn slot buttons wanted ahead: the most slots of the bags or the bank seen
 local function warmStep(self)
     if API.InCombat() then self:SetScript("OnUpdate", nil); return end -- resumed after combat
     local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
@@ -209,12 +213,21 @@ local function warmStep(self)
         elseif made >= WARM_FALLBACK_COUNT then return end
     end
     warmQueue, warmHead, warmTail = {}, 1, 0
+    -- then the drawn buttons, so a first opening does not build them all at once
+    while #items < warmVisual do
+        buildItemButton(); made = made + 1
+        if clock then
+            if clock() - start >= WARM_BUDGET_MS then return end
+        elseif made >= WARM_FALLBACK_COUNT then return end
+    end
     self:SetScript("OnUpdate", nil)
 end
 function ns.WarmSecureSlots(storage)
     if not ns.content then return end
     if storage == "bank" and not ns.state.bank then return end
+    local total = 0
     for _, bag in ipairs(API.Bags(storage or "bags")) do
+        total = total + API.Slots(bag)
         for slot = 1, API.Slots(bag) do
             local key = bag .. ":" .. slot
             if secureSlots[key] == nil and not warmQueued[key] then
@@ -224,7 +237,8 @@ function ns.WarmSecureSlots(storage)
             end
         end
     end
-    if API.InCombat() or not warmQueue[warmHead] then return end
+    if total > warmVisual then warmVisual = total end
+    if API.InCombat() or (not warmQueue[warmHead] and #items >= warmVisual) then return end
     warmFrame = warmFrame or CreateFrame("Frame")
     warmFrame:SetScript("OnUpdate", warmStep)
 end
@@ -385,9 +399,13 @@ local function clickItem(self, mouse)
     local source = e.sources and e.sources[1] or e
     if mouse == "RightButton" then API.Use(source) else API.Pickup(source) end
 end
-local function itemButton(index)
-    if items[index] then return items[index] end
-    local b = UI.Frame("Button", nil, ns.content); items[index] = b
+-- A slot button is some 25 drawn parts. The first opening of full bags built them all in one draw and the game
+-- stopped the script ("script ran too long", 2026-12-05 dev check) halfway through a button, which then failed on
+-- every later draw ("attempt to index field 'fresh'"). A button joins the list only when it is complete; one draw
+-- builds what fits in BUILD_MS (at least BUILD_MIN) and draws again on the next frame for the rest.
+local BUILD_MS, BUILD_MIN, BUILD_FALLBACK = 16, 8, 40
+function buildItemButton()
+    local b = UI.Frame("Button", nil, ns.content); b:Hide()
     UI.Surface(b, .08, .11, .14)
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 2, -2); b.icon:SetTexCoord(.07, .93, .07, .93)
     b.tag = UI.Label(b, "", 10); b.tag:SetPoint("TOPLEFT", 3, -3)
@@ -419,7 +437,22 @@ local function itemButton(index)
     b:SetScript("OnReceiveDrag", function(self) clickItem(self, "LeftButton") end)
     b:SetScript("OnEnter", enterItem)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    items[#items + 1] = b
     return b
+end
+function itemButton(index)
+    while not items[index] do
+        local pass = buildPass
+        if pass then
+            local over
+            if pass.clock then over = pass.made >= BUILD_MIN and pass.clock() - pass.start >= BUILD_MS
+            else over = pass.made >= BUILD_FALLBACK end
+            if over then pass.short = true; return nil end
+            pass.made = pass.made + 1
+        end
+        buildItemButton()
+    end
+    return items[index]
 end
 -- An empty slot is a smaller box in the middle of its cell (2026-11-26, user), so it never looks like an item;
 -- the cell itself, and so every other icon, stays where it is.
@@ -430,7 +463,9 @@ local function placeButton(b, x, y, width, height, small)
     b.icon:SetSize(height - 2 * inset - 4, height - 2 * inset - 4)
 end
 local function renderItem(e, index, x, y, width, height, list)
-    local b = itemButton(index); b.entry, b.priceID = e, nil
+    local b = itemButton(index)
+    if not b then return nil end   -- (built on the next frame)
+    b.entry, b.priceID = e, nil
     b.place = { x, y, width, height, list }   -- (renderHold draws a new item in the same place)
     placeButton(b, x, y, width, height, e.empty and not list)
     b.icon:SetTexture(e.icon or "Interface\\PaperDoll\\UI-Backpack-EmptySlot")
@@ -451,6 +486,7 @@ local function renderItem(e, index, x, y, width, height, list)
     b.bagEdge:SetShown(bagKind == "reagent" or bagKind == "special")
     b:Show()
     attachSecure(b, e)
+    return b
 end
 -- a header with an item value under the name (narrow columns) is taller
 local function headerHeight(section, width)
@@ -699,7 +735,7 @@ local function renderBags(snapshot)
                 if inv and API.UsableSnapshot() then
                     GameTooltip:SetInventoryItem("player", inv)
                 else GameTooltip:AddLine(ns.T("empty") .. ": " .. self.free) end
-                local label = self.kind == "keys" and ns.Text("keyring") or (self.kind == "reagent" and ns.T("materials") .. " " .. ns.T("bags")) or (self.bag == 0 and ns.Text("backpack")) or ns.T(ns.storage)
+                local label = self.kind == "keys" and ns.Text("keyring") or (self.kind == "reagent" and ns.Text("reagentBag")) or (self.bag == 0 and ns.Text("backpack")) or ns.T(ns.storage)
                 GameTooltip:AddLine(label .. " · " .. ns.T("empty") .. ": " .. self.free .. "/" .. self.slots, .94, .72, .42)
                 if self.bag == 0 then GameTooltip:AddLine(ns.T("empty") .. " (" .. ns.T("bags") .. "): " .. self.totalFree, .94, .72, .42) end
                 ns.ReleaseTooltipTag(GameTooltip)
@@ -761,6 +797,66 @@ function ns.SortStorage()
     ns.NoHoldFor(3)
     pcall(fn)
 end
+-- The backpack currencies, on a line under the gold (2026-12-04): icon and count each, the game's tooltip on
+-- hover (another character's: name and count). Plain frames: drawn in combat too. Not on the prices tab or while
+-- a move list uses that line.
+local function currencyCount(n)
+    if type(BreakUpLargeNumbers) == "function" then
+        local ok, text = pcall(BreakUpLargeNumbers, n)
+        if ok and type(text) == "string" then return text end
+    end
+    return tostring(n)
+end
+local function currencyButton(f, i)
+    f.currencies = f.currencies or {}
+    local b = f.currencies[i]
+    if b then return b end
+    b = CreateFrame("Frame", nil, f); b:SetSize(40, 16); b:EnableMouse(true)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(14, 14); b.icon:SetPoint("LEFT", 0, 0)
+    b.text = UI.Label(b, ""); b.text:SetPoint("LEFT", b.icon, "RIGHT", 3, 0)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        ns.HoldTooltipTag(GameTooltip)
+        local shown = false
+        if self.live and self.id and type(GameTooltip.SetCurrencyByID) == "function" then
+            shown = pcall(GameTooltip.SetCurrencyByID, GameTooltip, self.id) and (GameTooltip:NumLines() or 0) > 0
+        end
+        if not shown then
+            GameTooltip:AddLine(self.name or "?", 1, 1, 1)
+            GameTooltip:AddLine(self.countText or "", .94, .72, .42)
+        end
+        ns.ReleaseTooltipTag(GameTooltip)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Hide()
+    f.currencies[i] = b
+    return b
+end
+function ns.RenderCurrencies()
+    local f = ns.window
+    if not f then return end
+    local list, live = nil, ns.selected == ns.player
+    if ns.mode ~= "prices" and not ns.moveQueue then
+        if live then ns.SaveCurrencies() end
+        local char = ns.db.characters[ns.selected]
+        list = char and char.currencies
+        if live and type(list) ~= "table" then list = ns.ReadCurrencies() end
+    end
+    local x, room, shown = 16, (f:GetWidth() or 500) - 32, 0
+    for i, c in ipairs(type(list) == "table" and list or {}) do
+        local b = currencyButton(f, i)
+        b.id, b.name, b.live = c.id, c.name, live
+        b.countText = currencyCount(c.count or 0)
+        b.icon:SetTexture(c.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        b.text:SetText(b.countText)
+        local width = 17 + math.ceil(b.text:GetStringWidth() or 0)
+        if x + width - 16 > room then break end
+        b:SetWidth(width); b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 52); b:Show()
+        shown, x = i, x + width + 12
+    end
+    for i = shown + 1, #(f.currencies or {}) do f.currencies[i]:Hide() end
+end
 local function footerText(snapshot)
     local char = ns.db.characters[ns.selected] or {}
     local space = ns.FreeSpace(snapshot, ns.storage)
@@ -806,6 +902,7 @@ local function renderCombat(f)
     ns.layoutPending = true
     if ns.mode == "prices" then return end
     f.footer:SetText(footerText(ns.Snapshot()))
+    ns.RenderCurrencies()
     if not API.UsableSnapshot() then return end
     for _, b in ipairs(items) do
         local e = b.entry
@@ -910,6 +1007,7 @@ local function renderHold(f)
     end
     ns.holdPending = true
     f.footer:SetText(footerText(snapshot))
+    ns.RenderCurrencies()
     for _, b in ipairs(items) do
         local e, place = b.entry, b.place
         if b:IsShown() and e and e.bag and e.slot and place and not e.empty then
@@ -935,6 +1033,8 @@ function ns.Render(bagChange)
     if ns.LayoutLocked() then renderCombat(f); return end
     if bagChange and ns.laidOut and ns.HoldPlaces() and renderHold(f) then return end
     ns.layoutPending, ns.holdPending = false, false
+    local clock = type(debugprofilestop) == "function" and debugprofilestop or nil
+    buildPass = { clock = clock, start = clock and clock() or 0, made = 0, short = false }
     local layout = ns.BagLayout()
     local desiredWidth = layout.width
     ns.ResizeWindow(desiredWidth, f:GetHeight(), ns.cfg.scale)
@@ -965,6 +1065,9 @@ function ns.Render(bagChange)
     local prices = ns.mode == "prices"
     local model, err = {}, nil
     if not prices then model, err = ns.BuildModel(snapshot, f.search:GetText()) end
+    -- free slots a section already holds (the reagent bag's, Modules/Model.lua) are not drawn again below
+    local freeInSection = {}
+    for _, s in ipairs(model or {}) do if s.freeKind then freeInSection[s.freeKind] = true end end
     f.sideScroll:Show()
     local graphID = prices and ns.PriceCatalog.selected or nil
     local graphHeight = graphID and (ns.PriceGraph.HEIGHT + 8) or 0
@@ -997,6 +1100,7 @@ function ns.Render(bagChange)
     f.stopScan.text:SetText(ns.T("stop") .. progress)
     local q = ns.moveQueue
     f.next:SetShown(q ~= nil); f.cancel:SetShown(q ~= nil); f.queue:SetText("")
+    ns.RenderCurrencies()
     if q then
         local e = q.items[q.index]
         f.queue:SetText(ns.T("move") .. " → " .. (q.target == "bank" and ns.T("bank") or ns.Text(q.target)) .. "  " .. q.index .. "/" .. #q.items .. "  " .. (e and e.name or ns.T("done")) .. (q.pending and " …" or ""))
@@ -1025,19 +1129,22 @@ function ns.Render(bagChange)
             local p = market.items[id]
             local e = ns.Enrich({ id = id, count = 1 })
             if e.name == "#" .. id then ns.visiblePriceWaiting[id] = true end
-            n = n + 1; renderItem(e, n, 0, (index - 1) * 42, width - 4, 38, true)
-            items[n].entry = nil -- Price catalog is always read-only and has no physical bag location.
-            items[n]:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.priceID)
-                ns.AddTooltipInfo(GameTooltip, self.priceID); GameTooltip:Show()
-            end)
-            items[n].priceID = e.id
-            if id == ns.PriceCatalog.selected then items[n]:SetBackdropBorderColor(unpack(UI.Theme.accent)) end
-            items[n].name:SetText(e.name); items[n].name:SetWidth(math.max(100, width - 190))
-            items[n].name:ClearAllPoints(); items[n].name:SetPoint("TOPLEFT", 44, -5)
-            items[n].money:SetText(ns.Money(p.unit))
-            items[n].money:SetWidth(125)
-            items[n].priceAge:ClearAllPoints(); items[n].priceAge:SetPoint("BOTTOMLEFT", 44, 5); items[n].priceAge:SetText(stamp(p.time)); items[n].priceAge:Show()
+            n = n + 1
+            local b = renderItem(e, n, 0, (index - 1) * 42, width - 4, 38, true)
+            if b then
+                b.entry = nil -- Price catalog is always read-only and has no physical bag location.
+                b:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.priceID)
+                    ns.AddTooltipInfo(GameTooltip, self.priceID); GameTooltip:Show()
+                end)
+                b.priceID = e.id
+                if id == ns.PriceCatalog.selected then b:SetBackdropBorderColor(unpack(UI.Theme.accent)) end
+                b.name:SetText(e.name); b.name:SetWidth(math.max(100, width - 190))
+                b.name:ClearAllPoints(); b.name:SetPoint("TOPLEFT", 44, -5)
+                b.money:SetText(ns.Money(p.unit))
+                b.money:SetWidth(125)
+                b.priceAge:ClearAllPoints(); b.priceAge:SetPoint("BOTTOMLEFT", 44, 5); b.priceAge:SetText(stamp(p.time)); b.priceAge:Show()
+            end
         end
         if graphID and f.graph then ns.PriceGraph.Draw(f.graph, graphID) end
         if catalog.error then f.status:SetText(ns.Text("queryError") .. catalog.error)
@@ -1077,8 +1184,9 @@ function ns.Render(bagChange)
                         local cols = list and 1 or layout.columns[lane]
                         local height = list and 38 or size
                         for i, e in ipairs(section.items) do
-                            n = n + 1; renderItem(e, n, x + ((i - 1) % cols) * (size + gap), y + math.floor((i - 1) / cols) * (height + gap), list and laneWidth or size, height, list)
-                            items[n]:SetScript("OnEnter", enterItem)
+                            n = n + 1
+                            local b = renderItem(e, n, x + ((i - 1) % cols) * (size + gap), y + math.floor((i - 1) / cols) * (height + gap), list and laneWidth or size, height, list)
+                            if b then b:SetScript("OnEnter", enterItem) end
                         end
                         y = y + math.ceil(#section.items / cols) * (height + gap)
                     end
@@ -1099,7 +1207,7 @@ function ns.Render(bagChange)
             for _, e in ipairs(snapshot and snapshot.free or {}) do
                 local kind = ns.BagKind(e, ns.storage)
                 if kind == "general" then general[#general + 1] = e
-                elseif kind ~= "keys" then
+                elseif kind ~= "keys" and not freeInSection[kind] then
                     local g = byBag[e.bag]
                     if not g then g = { bag = e.bag, kind = kind, slots = {} }; byBag[e.bag] = g; groups[#groups + 1] = g end
                     g.slots[#g.slots + 1] = e
@@ -1108,9 +1216,11 @@ function ns.Render(bagChange)
             local function drawSlots(list, tint)
                 for i, e in ipairs(list) do
                     n = n + 1
-                    renderItem(e, n, ((i - 1) % cols) * (size + gap), h + math.floor((i - 1) / cols) * (size + gap), size, size)
-                    items[n]:SetScript("OnEnter", enterItem)
-                    if tint then items[n]:SetBackdropBorderColor(tint[1], tint[2], tint[3], 1) end
+                    local b = renderItem(e, n, ((i - 1) % cols) * (size + gap), h + math.floor((i - 1) / cols) * (size + gap), size, size)
+                    if b then
+                        b:SetScript("OnEnter", enterItem)
+                        if tint then b:SetBackdropBorderColor(tint[1], tint[2], tint[3], 1) end
+                    end
                 end
                 h = h + math.ceil(#list / cols) * (size + gap)
             end
@@ -1154,6 +1264,12 @@ function ns.Render(bagChange)
     ns.ResizeWindow(desiredWidth, desiredHeight)
     syncScrollBar()
     if f.sideScroll:GetHeight() ~= math.max(100, desiredHeight - 258) then f.sideScroll:SetHeight(math.max(100, desiredHeight - 258)) end
+    local short = buildPass and buildPass.short
+    buildPass = nil
+    if short and not ns.buildRedraw and C_Timer and type(C_Timer.After) == "function" then
+        ns.buildRedraw = true
+        C_Timer.After(0, function() ns.buildRedraw = false; ns.Refresh() end)
+    end
 end
 -- Opening or closing the protected window waits for the end of combat.
 function ns.Show(storage)

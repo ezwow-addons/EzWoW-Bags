@@ -33,6 +33,8 @@ ns.LangIndex = langIndex
 ns.text = {
     general = { "일반", "General", "Allgemein", "Général", "General", "Обычные", "普通", "一般" },
     special = { "특수", "Special", "Spezial", "Spécial", "Especial", "Особые", "特殊", "特殊" },
+    reagentBag = { "재료 가방", "Reagent bag", "Reagenzientasche", "Sac de composants", "Bolsa de componentes",
+        "Сумка для реагентов", "材料包", "材料包" },
     keyring = { "열쇠고리", "Keyring", "Schlüsselbund", "Trousseau", "Llavero", "Связка ключей", "钥匙链", "鑰匙圈" },
     backpack = { "배낭", "Backpack", "Rucksack", "Sac à dos", "Mochila", "Рюкзак", "行囊", "背包" },
     combat = { "전투 중에는 아이템 조작을 잠시 멈춥니다.", "Item actions are paused during combat.",
