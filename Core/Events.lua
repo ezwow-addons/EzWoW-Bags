@@ -235,6 +235,8 @@ local function init()
     ns.History.Init()
     ns.Auction.SyncPrices()
     ns.ScanStorage("bags")
+    ns.PrepareTooltipCounts()
+    ns.RegisterTooltipRows()
     ns.CreateWindow()
     if ns.cfg.position and #ns.cfg.position == 4 then
         local p = ns.cfg.position

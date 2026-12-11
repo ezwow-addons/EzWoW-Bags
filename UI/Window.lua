@@ -315,11 +315,54 @@ function ns.RecipeAddonShowsUses()
     end
     return not (type(pr.DB) == "table" and pr.DB.reagentTooltip == false)
 end
+local STORAGE_SLOT = "bagstorage"
+
+local function tooltipRendersStorage(tip)
+    local addon = _G.EzWoW_Tooltip
+    local provider = type(addon) == "table" and addon.Provider
+    return tip == GameTooltip and type(provider) == "table" and type(provider.Draws) == "function"
+        and provider.Draws(STORAGE_SLOT, "item")
+end
+
+-- The shared tooltip lays out Bags' rows together with the other item details.
+-- Keep the original writer so the same rows work when Tooltip is absent.
+function ns.RegisterTooltipRows()
+    local addon = _G.EzWoW_Tooltip
+    if type(addon) ~= "table" or type(addon.RegisterProvider) ~= "function" then return end
+    addon.RegisterProvider({
+        id = "EzWoW-Bags:storage", kinds = "item", slot = STORAGE_SLOT, builtin = true,
+        enabled = function(ctx) return ns.db ~= nil and (not ctx.tip or ctx.tip == GameTooltip) end,
+        version = function() return ns.tooltipCountVersion .. ":" .. math.floor(GetTime() * 2) end,
+        contextVersion = function(ctx)
+            local id = ctx.id
+            local price = id and ns.Price(id)
+            local epoch, counts = ns.TooltipCountsRevision(id)
+            return table.concat({
+                ns.market or "", ns.LangIndex(), epoch, counts, price and price.unit or "", price and price.time or "",
+                ns.cfg.tooltipTrend and ns.History.TrendVersion(id) or "-", ns.Locks.Kind(id) or "",
+                tostring(ns.RecipeAddonShowsUses()), tostring(ns.Auction.TooltipActive()), tostring(ns.TooltipShowsTrend()),
+            }, ":")
+        end,
+        rows = function(ctx)
+            local rows = {}
+            local writer = {}
+            function writer:AddLine(text, r, g, b, wrap)
+                rows[#rows + 1] = { text = text, r = r, g = g, b = b, wrap = wrap }
+            end
+            function writer:AddDoubleLine(text, right, r, g, b, rr, rg, rb)
+                rows[#rows + 1] = { text = text, right = right, r = r, g = g, b = b, rr = rr, rg = rg, rb = rb }
+            end
+            ns.AddTooltipItemLines(writer, ctx.id)
+            return rows[1] and rows or nil
+        end,
+    })
+end
+
 function ns.AddTooltipInfo(tip, id)
     if not id or not ns.db or tooltipItem[tip] == id then return end
     tooltipItem[tip] = id
     local linesBefore = tooltipLineCount(tip)
-    ns.AddTooltipItemLines(tip, id)
+    if not tooltipRendersStorage(tip) then ns.AddTooltipItemLines(tip, id) end
     secureSlotStacks(tip)
     local linesAfter = tooltipLineCount(tip)
     if linesBefore and linesAfter and linesAfter > linesBefore then

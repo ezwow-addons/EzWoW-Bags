@@ -258,19 +258,17 @@ end
 -- only while the frame still holds this item: a click on a frame that was posted or
 -- changed meanwhile left the game's own sell frame with no quantity
 local function maxQuantity(id)
-    local f = T.ActiveSellFrame()
-    if not f or (id and frameItemID(f) ~= id) then return end
-    local input = f.QuantityInput
-    local button = input and input.MaxButton
-    if button and type(button.Click) == "function" and (not button.IsShown or button:IsShown()) then pcall(button.Click, button) end
+    local f, commodity = T.ActiveSellFrame()
+    if f and frameItemID(f) == id then T.SetMaxSellQuantity(f, commodity) end
 end
--- More than one of the item: the sell frame starts at a quantity of 1 for some items, so
--- only one went up and the list moved on (2026-11-22). The quantity is set to all of it,
--- once the frame has the item and again after its own price fill.
-local function wholeQuantity(id)
-    if bagCount(id) <= 1 or not C_Timer then return end
-    C_Timer.After(.4, function() maxQuantity(id) end)
-    C_Timer.After(1.2, function() maxQuantity(id) end)
+-- Try after the frame has loaded the item and once more after the price fill.
+local function wholeQuantity(cur)
+    if bagCount(cur.id) <= 1 or not C_Timer then return end
+    local function fill()
+        if run and run.current == cur then maxQuantity(cur.id) end
+    end
+    C_Timer.After(.4, fill)
+    C_Timer.After(1.2, fill)
 end
 
 -- Puts a stack of cur.id in the sell frame, moving one out of the reagent bag first when
@@ -280,9 +278,9 @@ local loadNext
 local function loadInto(cur)
     local bag, slot, move, busy = pickStack(cur.id)
     if bag and not move then
-        if T.Sell(bag, slot) and frameHolds(cur.id) then
+        if T.Sell(bag, slot, true) and frameHolds(cur.id) then
             cur.moving, cur.loadedAt = nil, now()
-            wholeQuantity(cur.id)
+            wholeQuantity(cur)
             return true
         end
         -- the auction house would not take it: no longer listed this session
@@ -545,7 +543,14 @@ local function rowButton(i)
 end
 
 local function visibleRows()
-    return math.max(4, math.floor((F:GetHeight() - 152) / ROW_H))
+    local measured = (F.status.GetStringHeight and num(F.status:GetStringHeight())) or 0
+    local footer = math.max(82, 56 + math.ceil(measured))
+    if F.footer ~= footer then
+        F.footer = footer
+        F.footLine:ClearAllPoints()
+        F.footLine:SetPoint("BOTTOMLEFT", 12, footer); F.footLine:SetPoint("BOTTOMRIGHT", -12, footer)
+    end
+    return math.max(1, math.floor((F:GetHeight() - footer - 70) / ROW_H))
 end
 
 local function recentPrice(r)
@@ -562,6 +567,15 @@ function S.Render()
     F.headLeft:SetText(ns.T("name"))
     F.headMid:SetText(ns.Text("buyQty"))
     F.headRight:SetText(ns.Text("sellListPrice"))
+    local cur = run and run.current
+    if cur then
+        local step = string.format("%d/%d · %s", run.index, #run.queue, cur.name)
+        local sale = T.SellInfo()
+        local priceNote = sale and sale.itemID == cur.id and sale.summary
+        local line = cur.moving and ns.Text("sellListMoving")
+            or cur.note or priceNote or (priceReady() and ns.Text("sellListReady") or ns.Text("sellListWaitPrice"))
+        setStatus(step .. "\n" .. line)
+    end
     local count = visibleRows()
     offset = math.max(0, math.min(offset, math.max(0, #items - count)))
     for i = 1, count do
@@ -599,16 +613,9 @@ function S.Render()
         local done = math.max(0, run.index - (run.current and 1 or 0))
         F.bar:SetWidth(math.max(1, width * done / math.max(1, #run.queue)))
         UI.Primary(F.post, run.current ~= nil and not run.current.moving and priceReady())
-        local cur = run.current
         F.post.text:SetText(ns.Text("sellListPost"))
         F.skip.text:SetText(ns.Text("sellListSkip"))
         F.stop.text:SetText(ns.Text("sellListStop"))
-        if cur then
-            local step = string.format("%d/%d · %s", run.index, #run.queue, cur.name)
-            local line = cur.moving and ns.Text("sellListMoving")
-                or cur.note or (priceReady() and ns.Text("sellListReady") or ns.Text("sellListWaitPrice"))
-            setStatus(step .. "\n" .. line)
-        end
     else
         F.start.text:SetText(txt("sellListStart", selected))
         UI.Primary(F.start, selected > 0)

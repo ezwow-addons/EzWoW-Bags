@@ -7,6 +7,7 @@ local _, ns = ...
 local H = {}; ns.History = H
 local queue, head, tail = {}, 1, 0
 local cache = {}
+local serial = 0
 local DAY = 86400
 local DAY_LIMIT = 1000000      -- first field below this: a day number (old one-per-day records)
 local SAME_LOOKUP = 300        -- records this close together are one lookup: the later one is kept
@@ -149,24 +150,39 @@ function H.Init()
         end
     end)
 end
--- Ascending list of { day, t, price, qty } for one item (cached until the item's string changes).
--- day: the whole day number; t: the time in days (fraction included) for the graph's x axis.
-function H.Points(id)
+local function entryFor(id)
     id = tonumber(id)
     local m = id and store(false)
     local s = m and m[id]
-    if type(s) ~= "string" then return {} end
+    if type(s) ~= "string" then return nil end
     local c = cache[id]
-    if c and c.s == s and c.market == ns.market then return c.points end
+    if c and c.s == s and c.market == ns.market then return c end
+    serial = serial + 1
+    c = { s = s, market = ns.market, version = serial }
+    cache[id] = c
+    return c
+end
+
+function H.TrendVersion(id)
+    local c = entryFor(id)
+    return c and c.version or 0
+end
+
+-- Ascending list of { day, t, price, qty } for one item (cached until the item's string changes).
+-- day: the whole day number; t: the time in days (fraction included) for the graph's x axis.
+function H.Points(id)
+    local c = entryFor(id)
+    if not c then return {} end
+    if c.points then return c.points end
     local points = {}
-    for d, p, q in s:gmatch("(%d+):(%d+):(%d*)") do
+    for d, p, q in c.s:gmatch("(%d+):(%d+):(%d*)") do
         local first = tonumber(d)
         local day = recordDay(first)
         -- an old one-per-day record sits in the middle of its day
         local t = first < DAY_LIMIT and (first + 0.5) or (first / DAY)
         points[#points + 1] = { day = day, t = t, price = tonumber(p), qty = tonumber(q) }
     end
-    cache[id] = { s = s, market = ns.market, points = points }
+    c.points = points
     return points
 end
 -- Average daily minimum over the given number of days before (and not including) `beforeDay`.
@@ -182,11 +198,15 @@ end
 H.TREND_DAYS = 7
 -- Latest price and its change against the average of the 7 days before it.
 function H.Trend(id)
+    local c = entryFor(id)
+    if not c then return nil end
+    if c.last then return c.last.price, c.pct, c.last end
     local points = H.Points(id)
     local last = points[#points]
     if not last then return nil end
     local base = H.Average(id, H.TREND_DAYS, last.day)
     local pct = base and base > 0 and (last.price - base) / base * 100 or nil
+    c.last, c.pct = last, pct
     return last.price, pct, last
 end
 -- Short colored trend text, e.g. "▲8% (7일)". Nil without enough history.

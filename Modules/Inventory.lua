@@ -2,6 +2,11 @@ local _, ns = ...
 local API = ns.API
 local scanTooltip
 local tooltipCache = {}
+local snapshotCounts = setmetatable({}, { __mode = "k" })
+local tooltipCounts, countRevision = {}, {}
+local countEpoch, countSize = 0, 0
+local updateTooltipCounts
+ns.tooltipCountVersion = 0
 ns.waitingInventory = {}
 -- Short profession names: { koKR, enUS, deDE, frFR, esES, ruRU, zhCN, zhTW }
 ns.professions = {
@@ -90,6 +95,7 @@ function ns.ScanStorage(storage)
         if total == 0 then ns.Dirty(); return end -- Preserve the cache while payloads arrive.
     end
     local snapshot = { items = {}, free = {}, containers = {}, time = time(), layout = API.ModernBank() and "tabs" or "legacy" }
+    local counts = {}
     local isBag = storage == "bags"
     for _, bag in ipairs(bagIDs) do
         local slots = API.Slots(bag)
@@ -121,6 +127,7 @@ function ns.ScanStorage(storage)
                     ns.seen[item.id] = true
                 end
                 snapshot.items[#snapshot.items + 1] = item
+                counts[item.id] = (counts[item.id] or 0) + item.count
             elseif not item then
                 snapshot.free[#snapshot.free + 1] = { bag = bag, slot = slot, empty = true, count = 0, family = family or 0 }
             end
@@ -139,8 +146,11 @@ function ns.ScanStorage(storage)
     if UnitClass then local _, class = UnitClass("player"); char.class = class end
     if UnitRace then local _, race = UnitRace("player"); char.race = race end
     if UnitSex then char.sex = UnitSex("player") end
+    updateTooltipCounts(char[storage], counts, storage == "bank", snapshot.time)
     char[storage], char.money, char.seen = snapshot, GetMoney(), time()
     ns.db.characters[ns.player] = char
+    snapshotCounts[snapshot] = counts
+    ns.tooltipCountVersion = ns.tooltipCountVersion + 1
     if char.currencies == nil then ns.SaveCurrencies() end
     if isBag then ns.hasInitialScan = true end
     return snapshot
@@ -231,17 +241,71 @@ function ns.Snapshot()
     local char = ns.db.characters[ns.selected]
     return char and char[ns.storage]
 end
+local function countsFor(snapshot)
+    if not snapshot then return nil end
+    local counts = snapshotCounts[snapshot]
+    if not counts then
+        counts = {}
+        for _, item in ipairs(type(snapshot.items) == "table" and snapshot.items or {}) do
+            local id = type(item) == "table" and tonumber(item.id)
+            local count = id and tonumber(item.count)
+            if count then counts[id] = (counts[id] or 0) + count end
+        end
+        snapshotCounts[snapshot] = counts
+    end
+    return counts
+end
+
+updateTooltipCounts = function(previous, counts, bank, stamp)
+    local old = countsFor(previous)
+    local refreshBankTime = bank and previous and previous.time ~= stamp
+    local function invalidate(id)
+        if tooltipCounts[id] then
+            tooltipCounts[id], countSize = nil, countSize - 1
+        end
+        countRevision[id] = (countRevision[id] or 0) + 1
+    end
+    for id, count in pairs(old or {}) do
+        if counts[id] ~= count or refreshBankTime then invalidate(id) end
+    end
+    for id in pairs(counts) do
+        if not old or old[id] == nil then invalidate(id) end
+    end
+end
+
+function ns.PrepareTooltipCounts()
+    for _, char in pairs(ns.db.characters) do
+        if char.realm == ns.realm then
+            countsFor(char.bags)
+            countsFor(char.bank)
+        end
+    end
+    tooltipCounts, countRevision, countSize = {}, {}, 0
+    countEpoch = countEpoch + 1
+    ns.tooltipCountVersion = ns.tooltipCountVersion + 1
+end
+
+function ns.TooltipCountsRevision(id)
+    return countEpoch, countRevision[id] or 0
+end
+
 function ns.CachedCounts(id)
+    local cached = id and tooltipCounts[id]
+    if cached then return cached end
     local out = {}
     for key, char in pairs(ns.db.characters) do
         if char.realm == ns.realm then
-            local bags, bank = 0, 0
-            for _, e in ipairs(char.bags and char.bags.items or {}) do if e.id == id then bags = bags + e.count end end
-            for _, e in ipairs(char.bank and char.bank.items or {}) do if e.id == id then bank = bank + e.count end end
+            local bagCounts, bankCounts = countsFor(char.bags), countsFor(char.bank)
+            local bags = bagCounts and bagCounts[id] or 0
+            local bank = bankCounts and bankCounts[id] or 0
             if bags + bank > 0 then out[#out + 1] = { key = key, bags = bags, bank = bank, bankTime = char.bank and char.bank.time } end
         end
     end
     table.sort(out, function(a, b) return a.key < b.key end)
+    if id then
+        if countSize >= 512 then tooltipCounts, countSize = {}, 0 end
+        tooltipCounts[id], countSize = out, countSize + 1
+    end
     return out
 end
 -- The reagent bag is a section of its own (2026-12-05, user): what sits there shows apart from the rest, before

@@ -86,12 +86,46 @@ local function activeSellFrame()
     if c and c:IsShown() then return c, true end
     if i and i:IsShown() then return i, false end
 end
+local function sellValue(frame, key)
+    local method = frame and frame[key]
+    if type(method) ~= "function" then return nil end
+    local ok, value = pcall(method, frame)
+    if ok and not secret(value) then return value end
+end
 local function sellFrameItem(f)
-    if not f or type(f.GetItem) ~= "function" then return nil end
-    local ok, loc = pcall(f.GetItem, f)
-    if not ok or type(loc) ~= "table" or type(loc.GetBagAndSlot) ~= "function" then return nil end
-    local ok2, bag, slot = pcall(loc.GetBagAndSlot, loc)
-    if ok2 then return bag, slot end
+    local loc = sellValue(f, "GetItem")
+    if type(loc) ~= "table" or type(loc.GetBagAndSlot) ~= "function" then return nil end
+    local ok, bag, slot = pcall(loc.GetBagAndSlot, loc)
+    if ok then return bag, slot end
+end
+-- The game's quantity callbacks immediately redraw the deposit. Check the target
+-- quantity first, since a deposit for the current count doesn't guarantee one for the new count.
+local function quantityHasDeposit(f, commodity, quantity)
+    if not quantity or quantity < 1 then return false end
+    local a = api()
+    local loc = sellValue(f, "GetItem")
+    local duration = num(sellValue(f, "GetDuration"))
+    if not (a and loc and duration) then return false end
+
+    local calculate, item = a.CalculateItemDeposit, loc
+    if commodity then
+        calculate = a.CalculateCommodityDeposit
+        if not (C_Item and C_Item.GetItemID) then return false end
+        local ok, itemID = pcall(C_Item.GetItemID, loc)
+        item = ok and num(itemID)
+    end
+    if type(calculate) ~= "function" or not item then return false end
+    local ok, deposit = pcall(calculate, item, duration, quantity)
+    return ok and num(deposit) ~= nil
+end
+
+function T.SetMaxSellQuantity(f, commodity)
+    local input = f.QuantityInput
+    local button = input and input.MaxButton
+    if not (button and type(button.Click) == "function" and (not button.IsShown or button:IsShown())) then return end
+    local most = num(sellValue(f, "GetMaxQuantity"))
+    if most == num(sellValue(input, "GetQuantity")) then return end
+    if quantityHasDeposit(f, commodity, most) then pcall(button.Click, button) end
 end
 -- Before the game's sell frame reads its deposit on an auction house message event: a frame that points
 -- at a bag slot whose stack went up is emptied, and a quantity above what is left comes down to it, as the
@@ -99,7 +133,7 @@ end
 -- the game's code - the deposit of an empty slot or of more than there is cannot be worked out). This
 -- addon's event frame was registered before the sell frame's (which registers when it is shown).
 local function tidySellFrame()
-    local f = activeSellFrame()
+    local f, commodity = activeSellFrame()
     if not f or type(f.GetItem) ~= "function" then return end
     local bag, slot = sellFrameItem(f)
     if not bag or not (C_Item and C_Item.DoesItemExist and ItemLocation) then return end
@@ -112,12 +146,12 @@ local function tidySellFrame()
         return
     end
     local input = f.QuantityInput
-    if not (input and type(input.GetQuantity) == "function" and type(input.SetQuantity) == "function"
-        and type(f.GetMaxQuantity) == "function") then return end
-    local okQ, quantity = pcall(input.GetQuantity, input)
-    local okM, most = pcall(f.GetMaxQuantity, f)
-    quantity, most = okQ and num(quantity), okM and num(most)
-    if quantity and most and most >= 1 and quantity > most then pcall(input.SetQuantity, input, most) end
+    if not (input and type(input.SetQuantity) == "function") then return end
+    local quantity = num(sellValue(input, "GetQuantity"))
+    local most = num(sellValue(f, "GetMaxQuantity"))
+    if quantity and most and quantity > most and quantityHasDeposit(f, commodity, most) then
+        pcall(input.SetQuantity, input, most)
+    end
 end
 T.TidySellFrame = tidySellFrame
 local function priceAmount(f)
@@ -187,6 +221,8 @@ local function applySell(p)
     local vendor = vendorPrice(p.itemID)
     local first, price, note = rows[1], nil, nil
     if first then
+        -- Filling the price also runs the game's deposit callback.
+        if type(f.GetDepositAmount) == "function" and num(sellValue(f, "GetDepositAmount")) == nil then return false end
         ns.Auction.RecordQuote(p.itemID, first.price, total)
         if first.own then price, note = first.price, fmt("sellOwn", ns.MoneyShort(first.price))
         elseif ns.cfg.ahUndercutMode ~= "percent" and first.price % 100 == 0 then
@@ -205,15 +241,16 @@ local function applySell(p)
     local shown = price or priceAmount(f)
     local avg = ns.History.Average(p.itemID, ns.History.TREND_DAYS, ns.History.Day())
     local warn = avg and shown and shown < avg * .7 and fmt("sellWarn", ns.MoneyShort(avg), math.floor((1 - shown / avg) * 100 + .5))
-    if not p.announced then
-        p.announced = true
+    if not p.announced and not p.fromSellList then
         say(itemName(p.itemID) .. ": " .. note)
         if warn then say("|cffe87c70" .. warn .. "|r") end
     end
-    T.SetStatus(note .. (warn and ("\n|cffe87c70" .. warn .. "|r") or ""))
+    p.announced = true
+    p.summary = note .. (warn and ("\n|cffe87c70" .. warn .. "|r") or "")
+    T.SetStatus(p.summary)
     return true
 end
-function T.Sell(bag, slot)
+function T.Sell(bag, slot, fromSellList)
     if not ns.cfg.ahSell or not T.IsOpen() then return false end
     local a = api()
     if not a or not ItemLocation or not C_Item or not C_Item.DoesItemExist then return false end
@@ -245,7 +282,7 @@ function T.Sell(bag, slot)
     if not frame then say(ns.Text("sellNoFrame")); return true end
     local okKey, itemKey = pcall(a.GetItemKeyFromItem, loc)
     sell = { bag = bag, slot = slot, itemID = C_Item.GetItemID and C_Item.GetItemID(loc), itemKey = okKey and itemKey or nil,
-        commodity = commodity, frame = frame, started = now(), deadline = now() + 8 }
+        commodity = commodity, frame = frame, fromSellList = fromSellList, started = now(), deadline = now() + 8 }
     return true
 end
 local function sellTick()
@@ -259,7 +296,8 @@ local function sellTick()
         if bag ~= p.bag or slot ~= p.slot then sell = nil; return end
     end
     if p.applyAt and t >= p.applyAt then
-        p.applyAt = nil; applySell(p)
+        p.applyAt = nil
+        if not applySell(p) then p.applyAt = t + .2 end
     elseif not p.announced and not p.seenEvent and t - p.started > 1.5 then
         -- The frame may reuse results it already has without a new search.
         p.applyAt = t
