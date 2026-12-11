@@ -7,6 +7,7 @@ local _, ns = ...
 local MoneyLog = {}; ns.MoneyLog = MoneyLog
 
 local WAIT, KEEP, NAMES = .6, 4, 3
+local BULK_WAIT = 6.5   -- vendor listings and auction deposits often arrive one at a time
 local WHISPER_MAX = 250            -- bytes per whisper (the chat limit is 255)
 local notes = {}                   -- { sign = 1 | -1 | 0 (either), label, text, count, quiet, time, keep }
 local pending = { gain = 0, cost = 0 }
@@ -85,7 +86,8 @@ local function describe(sign)
             any = true
             if not n.quiet then quiet = false end
             local g = groups[n.label]
-            if not g then g = { label = n.label, items = {} }; groups[n.label] = g; order[#order + 1] = g end
+            if not g then g = { label = n.label, items = {}, count = 0 }; groups[n.label] = g; order[#order + 1] = g end
+            g.count = g.count + 1
             if n.text then g.items[#g.items + 1] = n.text .. ((n.count or 1) > 1 and (" x" .. n.count) or "") end
             if n.sign == 0 then keep[#keep + 1] = n end
         else
@@ -106,7 +108,45 @@ local function describe(sign)
         end
         parts[#parts + 1] = text
     end
-    return table.concat(parts, " · "), false
+    return table.concat(parts, " · "), false, #order == 1 and order[1] or nil
+end
+
+local bulkMoney = {}
+
+local function reportMoney(sign, amount, text, group)
+    local prefix = sign == 1 and "|cff7fd07f+" or "|cffe7a070-"
+    local bulkLabel = ns.Text(sign == 1 and "moneySell" or "moneyAHDeposit")
+    if not group or group.label ~= bulkLabel then
+        ns.Print(prefix .. ns.Money(amount) .. "|r  " .. text)
+        if visit then visit.lines = visit.lines + 1 end
+        return
+    end
+    local batch = bulkMoney[sign]
+    local first = not batch
+    if first then
+        batch = { amount = 0, count = 0, items = {} }
+        bulkMoney[sign] = batch
+    end
+    batch.amount, batch.count = batch.amount + amount, batch.count + group.count
+    for _, item in ipairs(group.items) do
+        batch.itemCount = (batch.itemCount or 0) + 1
+        if #batch.items < NAMES then batch.items[#batch.items + 1] = item end
+    end
+    if not first then return end
+    after(BULK_WAIT, function()
+        bulkMoney[sign] = nil
+        if not enabled() then return end
+        local summary = bulkLabel
+        if #batch.items > 0 then
+            summary = summary .. " " .. table.concat(batch.items, ", ")
+            if batch.itemCount > NAMES then
+                summary = summary .. " " .. ns.Text("saleMore"):format(batch.itemCount - NAMES)
+            end
+        elseif batch.count > 1 then
+            summary = summary .. " ×" .. batch.count
+        end
+        ns.Print(prefix .. ns.Money(batch.amount) .. "|r  " .. summary)
+    end)
 end
 
 local function flush()
@@ -114,18 +154,12 @@ local function flush()
     local gain, cost = pending.gain, pending.cost
     pending.gain, pending.cost = 0, 0
     if gain > 0 then
-        local what, quiet = describe(1)
-        if not quiet then
-            ns.Print("|cff7fd07f+" .. ns.Money(gain) .. "|r  " .. what)
-            if visit then visit.lines = visit.lines + 1 end
-        end
+        local what, quiet, group = describe(1)
+        if not quiet then reportMoney(1, gain, what, group) end
     end
     if cost > 0 then
-        local what, quiet = describe(-1)
-        if not quiet then
-            ns.Print("|cffe7a070-" .. ns.Money(cost) .. "|r  " .. what)
-            if visit then visit.lines = visit.lines + 1 end
-        end
+        local what, quiet, group = describe(-1)
+        if not quiet then reportMoney(-1, cost, what, group) end
     end
 end
 
