@@ -1,13 +1,9 @@
-# v0.1.54
+# v0.1.55
 
 ### 한국어
 
-- 일괄 판매 가격과 경고를 판매 목록에 표시해 반복 채팅을 줄였습니다.
-- 가방 보유량과 아이템 상세 줄을 같은 툴팁에 표시하는 방식을 개선했습니다.
-- 공유 기록을 EzWoW 채널에서 주고받고, 대량 기록을 여러 프레임에 나눠 처리합니다.
+- 상인에게 연속으로 판매하거나 경매를 연달아 등록할 때 채팅에 표시하는 판매 금액과 보증금을 항목별로 합산합니다.
 
 ### English
 
-- Bulk-sale prices and warnings now appear in the sell list, reducing repeated chat notices.
-- Improved how bag counts and item details appear together in tooltips.
-- Shared records now use the EzWoW channel, and large record batches are processed over multiple frames.
+- Groups consecutive vendor sales and auction deposits into separate totals in chat.
