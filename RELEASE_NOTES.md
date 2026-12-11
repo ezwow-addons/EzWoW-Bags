@@ -1,13 +1,13 @@
-# v0.1.53
+# v0.1.54
 
 ### 한국어
-- 가방 창의 골드 아래에 소지품에 표시한 화폐를 보여 줍니다.
-- 재료 가방에 든 아이템을 따로 된 분류(재료 가방)로 모아 보여 줍니다.
-- 메뉴 창의 빈 곳을 누르면 뒤에 있는 가방 창이나 게임 화면이 눌리던 문제를 수정했습니다.
-- 가방이 가득 찬 상태에서 가방 창을 처음 열 때 오류가 나고 이후 계속 오류가 나던 문제를 수정했습니다.
+
+- 일괄 판매 가격과 경고를 판매 목록에 표시해 반복 채팅을 줄였습니다.
+- 가방 보유량과 아이템 상세 줄을 같은 툴팁에 표시하는 방식을 개선했습니다.
+- 공유 기록을 EzWoW 채널에서 주고받고, 대량 기록을 여러 프레임에 나눠 처리합니다.
 
 ### English
-- The bag window shows your backpack currencies under the gold.
-- Items in the reagent bag are shown in a category of their own (Reagent bag).
-- Clicking an empty spot of a menu window no longer clicks the bag window or game world behind it.
-- Fixed an error when first opening a full bag window that kept coming back afterwards.
+
+- Bulk-sale prices and warnings now appear in the sell list, reducing repeated chat notices.
+- Improved how bag counts and item details appear together in tooltips.
+- Shared records now use the EzWoW channel, and large record batches are processed over multiple frames.
