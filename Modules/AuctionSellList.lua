@@ -627,8 +627,9 @@ end
 function S.Create(P)
     local UI = ns.UI
     F = UI.Frame("Frame", nil, P)
-    F:SetPoint("TOPLEFT", 1, -36); F:SetPoint("BOTTOMRIGHT", -1, 1)
+    F:SetPoint("TOPLEFT", 1, -68); F:SetPoint("BOTTOMRIGHT", -1, 1)
     UI.Surface(F)
+    if ns.Skin then ns.Skin.Window(F) end
     F:SetFrameLevel(P:GetFrameLevel() + 10)
     F:EnableMouse(true)
     -- "select all" leaves out what sells better at a shop
@@ -675,16 +676,20 @@ function S.Create(P)
     S.CreatePriceTab(P)
 end
 
+function S.CloseList()
+    if not F or not F:IsShown() then return end
+    if run then S.Stop() end
+    F:Hide()
+    local P = T.GetPanel()
+    if P and P.sellToggle then ns.UI.Selected(P.sellToggle, false) end
+end
+
 function S.Toggle()
     if not F then return end
-    if F:IsShown() then
-        if run then S.Stop() end
-        F:Hide()
-    else
-        F:Show()
-    end
+    if F:IsShown() then S.CloseList(); return end
+    F:Show()
     local P = T.GetPanel()
-    if P and P.sellToggle then ns.UI.Selected(P.sellToggle, F:IsShown()) end
+    if P and P.sellToggle then ns.UI.Selected(P.sellToggle, true) end
 end
 
 ---------------------------------------------------------------------------
@@ -762,6 +767,7 @@ function S.CreatePriceTab(P)
     PF:SetSize(340, ns.PriceGraph.HEIGHT + 46)
     PF:SetPoint("TOPLEFT", P, "TOPRIGHT", 4, 0)
     UI.Surface(PF)
+    if ns.Skin then ns.Skin.Window(PF) end
     PF:SetFrameLevel(P:GetFrameLevel() + 10)
     PF:EnableMouse(true)
     PF.graph = ns.PriceGraph.Create(PF)

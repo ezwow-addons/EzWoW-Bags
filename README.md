@@ -35,6 +35,8 @@ WoW Forever (`Interface: 16001`) · `/ezbags`, `/ezb`
 
 ### 사용법
 
+**아이템 메모**에 가방의 아이템을 끌어 놓고 용도를 적은 뒤 Enter를 누르세요. 예를 들어 ‘레이드용’이라고 저장하면 같은 아이템의 툴팁에 메모가 뜨고, 가방·은행에서 ‘레이드용’으로 찾을 수 있습니다. 같은 계정의 캐릭터가 함께 쓰며, 메모를 비우고 저장하면 지워집니다.
+
 | 번호 | 부분 | 설명 |
 |---|---|---|
 | ① | 탭 | **가방 · 은행 · 시세** 화면을 바꿉니다. |
@@ -159,6 +161,8 @@ A bag addon that shows your bags and bank in one window, **grouped by category**
 3. Press **B** or a bag button to open the window.
 
 ### How to use
+
+Drag an item from your bags onto **Item note**, type a note and press Enter. The note appears in that item's tooltip across your characters. For example, search your bags or bank for “raid supplies” to find items you marked for a raid. Save an empty note to remove it.
 
 | No. | Part | Description |
 |---|---|---|

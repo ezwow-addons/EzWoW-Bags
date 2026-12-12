@@ -6,7 +6,9 @@ local _, ns = ...
 --    needs a click on a confirm dialog that shows item, quantity and total.
 local T = {}; ns.AuctionTrade = T
 local API = ns.API
+local Cart = ns.AuctionCart
 local ROW_H = 24
+local BUY_TOP = 30
 local state = { view = "browse", query = "", browse = {}, rows = {}, offset = 0 }
 local sell, purchase, pendingQuery, P, D
 local last = { key = nil, at = 0 }
@@ -333,18 +335,22 @@ function T.Browse(text)
     T.ShowPanel(true)
     if P.search:GetText() ~= text then P.search:SetText(text) end
     state.view, state.query, state.browse, state.offset, state.waitBrowse = "browse", text, {}, 0, true
+    state.returnToCart = nil
     T.SetStatus(ns.Text("buySearching"))
     T.Send(function()
         api().SendBrowseQuery({ searchString = text, sorts = priceSorts(), filters = {}, itemClassFilters = {} })
     end)
     T.RenderPanel()
 end
-function T.Detail(itemKey, itemID)
+function T.Detail(itemKey, itemID, cartEntry)
     if not itemKey or not T.IsOpen() then return end
     T.ShowPanel(true)
     local info = keyInfo(itemKey)
+    state.returnToCart = cartEntry ~= nil or
+        (state.view == "detail" and state.returnToCart and Cart.Key(state.key) == Cart.Key(itemKey))
     state.view, state.key, state.itemID, state.rows, state.offset = "detail", itemKey, itemID or num(itemKey.itemID), {}, 0
-    state.commodity = info and info.isCommodity
+    state.commodity, state.total = info and info.isCommodity, nil
+    if cartEntry then P.qty:SetText(tostring(cartEntry.quantity)) end
     state.waitDetail = true
     T.SetStatus(ns.Text("buySearching"))
     T.Send(function() api().SendSearchQuery(itemKey, priceSorts(), true) end)
@@ -435,6 +441,13 @@ local function readItems(itemKey)
     state.commodity, state.rows, state.total = false, rows, total
     if rows[1] then ns.Auction.RecordQuote(state.itemID, rows[1].price, total) end
 end
+
+local function availableOffer()
+    for _, r in ipairs(state.rows) do
+        if not r.own and r.qty > (r.owned or 0) then return r end
+    end
+end
+
 local continueItemRun   -- next item of a several-item purchase (set below)
 local function detailEvent(itemID, itemKey)
     if state.view ~= "detail" or not P or not P:IsShown() then return end
@@ -443,10 +456,12 @@ local function detailEvent(itemID, itemKey)
         readCommodity(itemID)
     else
         local id = type(itemKey) == "table" and num(itemKey.itemID)
-        if not id or id ~= state.itemID then return end
+        if not id or id ~= state.itemID or Cart.Key(state.key) ~= Cart.Key(itemKey) then return end
         readItems(itemKey)
     end
     state.waitDetail = false
+    local offer = availableOffer()
+    Cart.Observe(state.key, offer and offer.price)
     T.SetStatus(#state.rows == 0 and ns.Text("buyNoResults") or nil)
     if #state.rows > 0 then T.UpdateEstimate() end
     T.RenderPanel()
@@ -511,6 +526,7 @@ local function createDialog()
     D:SetSize(340, 190); D:SetPoint("CENTER", 0, 120); D:SetFrameStrata("DIALOG"); D:SetToplevel(true)
     D:EnableMouse(true); D:SetClampedToScreen(true)
     UI.Surface(D)
+    if ns.Skin then ns.Skin.Window(D) end
     D.line = D:CreateTexture(nil, "ARTWORK"); D.line:SetPoint("TOPLEFT", 1, -32); D.line:SetPoint("TOPRIGHT", -1, -32)
     D.line:SetHeight(2); D.line:SetColorTexture(unpack(UI.Theme.accent))
     D.title = UI.Label(D, "", 14); D.title:SetPoint("TOPLEFT", 14, -10)
@@ -548,7 +564,7 @@ local function openDialog(p)
 end
 function T.Buy(index)
     local row = state.rows[index]
-    if not row or not T.IsOpen() then return end
+    if not row or not T.IsOpen() or state.view ~= "detail" then return end
     if row.own then say(ns.Text("buyOwn")); return end
     local qty
     if IsShiftKeyDown and IsShiftKeyDown() then
@@ -659,17 +675,47 @@ end
 ---------------------------------------------------------------------------
 -- Panel frame
 ---------------------------------------------------------------------------
+local function saveCart(key, id, quantity, price, commodity, link)
+    local entry = Cart.Save(key, itemName(id), quantity, price, commodity, link)
+    if entry then T.SetStatus(fmt("cartSaved", entry.name or itemName(entry.id), entry.quantity)) end
+end
+
+local function changeBuyView(view)
+    if ns.AuctionSellList and ns.AuctionSellList.CloseList then ns.AuctionSellList.CloseList() end
+    closeDialog()
+    pendingQuery, state.autoDetail, state.waitBrowse, state.waitDetail = nil, nil, nil, nil
+    state.view, state.offset, state.status = view, 0, nil
+    T.RenderPanel()
+end
+
 local function row(i)
     P.list = P.list or {}
     local b = P.list[i]
     if b then return b end
     local UI = ns.UI
     b = UI.Button(P, "", 276, function(self, mouse)
-        if state.view == "browse" then
+        if state.view == "cart" then
+            local entry = self.cartEntry
+            if not entry then return end
+            if mouse == "RightButton" then
+                Cart.Remove(entry.key)
+                GameTooltip:Hide()
+                T.RenderPanel()
+            else
+                T.Detail(entry.itemKey, entry.id, entry)
+            end
+        elseif state.view == "browse" then
             local r = state.browse[self.index]
-            if r then T.Detail(r.itemKey, r.itemID) end
-        else T.Buy(self.index) end
+            if not r then return end
+            if mouse == "RightButton" then
+                local info = keyInfo(r.itemKey)
+                saveCart(r.itemKey, r.itemID, 1, not r.own and r.price or nil, info and info.isCommodity)
+            else
+                T.Detail(r.itemKey, r.itemID)
+            end
+        elseif mouse ~= "RightButton" then T.Buy(self.index) end
     end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetHeight(ROW_H - 2); b.text:Hide()
     UI.FlatRow(b)
     b.icon2 = b:CreateTexture(nil, "ARTWORK"); b.icon2:SetSize(16, 16); b.icon2:SetPoint("LEFT", 4, 0); b.icon2:SetTexCoord(.07, .93, .07, .93)
@@ -679,13 +725,23 @@ local function row(i)
     b.right = UI.Label(b, "", 11); b.right:SetPoint("RIGHT", -8, 0); b.right:SetWidth(84); b.right:SetJustifyH("RIGHT")
     b:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local r = state.view == "browse" and state.browse[self.index] or state.rows[self.index]
-        local id = state.view == "browse" and r and r.itemID or state.itemID
+        local r = state.view == "cart" and self.cartEntry
+            or (state.view == "browse" and state.browse[self.index]) or state.rows[self.index]
+        local id = state.view == "detail" and state.itemID or (r and (r.id or r.itemID))
         if ns.HoldTooltipTag then ns.HoldTooltipTag(GameTooltip) end
         if r and r.link then GameTooltip:SetHyperlink(r.link) elseif id then GameTooltip:SetItemByID(id) end
         if state.view == "detail" and r then
             if r.owner then GameTooltip:AddLine(ns.Text("buySeller") .. ": " .. r.owner, .65, .72, .78) end
             GameTooltip:AddLine(state.commodity and ns.Text("buyHintCommodity") or ns.Text("buyHintItem"), .94, .72, .42, true)
+        elseif state.view == "cart" and r then
+            local unit, stamp = Cart.Recent(r)
+            GameTooltip:AddLine(fmt("cartWanted", r.quantity), .94, .72, .42)
+            if r.savedPrice then GameTooltip:AddDoubleLine(ns.Text("cartSavedUnit"), ns.Money(r.savedPrice), .65, .72, .78, 1, 1, 1) end
+            if unit then GameTooltip:AddDoubleLine(ns.Text("cartRecentUnit"), ns.Money(unit), .65, .72, .78, 1, 1, 1) end
+            if stamp and date and unit then GameTooltip:AddLine(fmt("cartCheckedAt", date("%m-%d %H:%M", stamp)), .65, .72, .78) end
+            GameTooltip:AddLine(ns.Text("cartRowHint"), .65, .72, .78, true)
+        elseif state.view == "browse" and r then
+            GameTooltip:AddLine(ns.Text("cartBrowseHint"), .65, .72, .78, true)
         end
         if ns.NoteTooltipLines then ns.NoteTooltipLines(GameTooltip) end   -- this panel is ours: always name it
         if ns.ReleaseTooltipTag then ns.ReleaseTooltipTag(GameTooltip) end
@@ -695,9 +751,6 @@ local function row(i)
     P.list[i] = b
     return b
 end
-local function visibleRows()
-    return math.max(4, math.floor((P:GetHeight() - 176) / ROW_H))
-end
 function T.RenderPanel()
     if not P or not P:IsShown() then return end
     local UI = ns.UI
@@ -706,7 +759,12 @@ function T.RenderPanel()
     P.back.text:SetText("← " .. ns.Text("buyBack"))
     P.qtyLabel:SetText(ns.Text("buyQty"))
     local detail = state.view == "detail"
-    local list = detail and state.rows or state.browse
+    local cart = state.view == "cart"
+    local list = cart and Cart.Entries() or (detail and state.rows or state.browse)
+    P.buyTab.text:SetText(ns.Text("cartBuyTab")); UI.Selected(P.buyTab, not cart)
+    P.cartTab.text:SetText(ns.Text("cartTitle")); UI.Selected(P.cartTab, cart)
+    P.addCart.text:SetText(ns.Text("cartAdd")); P.addCart:SetShown(detail)
+    P.search:SetShown(not cart); P.go:SetShown(not cart)
     P.back:SetShown(detail)
     P.qtyLabel:SetShown(detail); P.qty:SetShown(detail)
     P.shiftHint:Hide()
@@ -717,22 +775,43 @@ function T.RenderPanel()
         P.itemLabel:SetPoint("LEFT", P.back, "RIGHT", 8, 0)
         P.itemLabel:SetText(itemName(state.itemID) .. (state.total and state.total > 0 and ("  |cffa7b9c5×" .. state.total .. "|r") or ""))
     else
-        P.itemLabel:SetPoint("TOPLEFT", 12, -74)
-        P.itemLabel:SetText(state.query ~= "" and (state.query .. "  |cffa7b9c5" .. #state.browse .. "|r") or ns.Text("buyIntro"))
+        P.itemLabel:SetPoint("TOPLEFT", 12, cart and -76 or (-74 - BUY_TOP))
+        P.itemLabel:SetText(cart and fmt("cartTotal", #list)
+            or (state.query ~= "" and (state.query .. "  |cffa7b9c5" .. #state.browse .. "|r") or ns.Text("buyIntro")))
     end
     P.headLeft:SetText(detail and ns.Text("buyUnit") or ns.T("name"))
-    P.headMid:SetText(ns.Text("buyQty"))
-    P.headRight:SetText(detail and ns.Text("buySeller") or ns.Text("buyUnit"))
-    local count = visibleRows()
+    P.headMid:SetText(ns.Text(cart and "cartSavedUnit" or "buyQty"))
+    P.headRight:SetText(ns.Text(cart and "cartRecentUnit" or (detail and "buySeller" or "buyUnit")))
+    local head = cart and -100 or (-127 - BUY_TOP)
+    P.columnBand:SetPoint("TOPLEFT", 12, head); P.columnBand:SetPoint("TOPRIGHT", -12, head)
+    P.headLeft:SetPoint("TOPLEFT", 18, head - 5)
+    P.headMid:SetPoint("TOPLEFT", 150, head - 5); P.headMid:SetWidth(cart and 66 or 52)
+    P.headRight:SetPoint("TOPRIGHT", -18, head - 5)
+    local rowTop = head - 21
+    local count = math.max(1, math.floor((P:GetHeight() + rowTop - 28) / ROW_H))
     state.offset = math.max(0, math.min(state.offset, math.max(0, #list - count)))
     for i = 1, count do
         local b = row(i)
         local index = state.offset + i
         local r = list[index]
         if r then
-            b.index = index
-            b:ClearAllPoints(); b:SetPoint("TOPLEFT", 12, -148 - (i - 1) * ROW_H); b:SetWidth(P:GetWidth() - 24)
-            if detail then
+            b.index, b.cartEntry = index, cart and r or nil
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", 12, rowTop - (i - 1) * ROW_H); b:SetWidth(P:GetWidth() - 24)
+            b.mid:ClearAllPoints()
+            b.mid:SetPoint("LEFT", cart and 142 or 150, 0)
+            b.mid:SetWidth(cart and 64 or 40)
+            b.left:SetWidth(cart and 117 or 130)
+            b.right:SetTextColor(unpack(UI.Theme.text))
+            if cart then
+                b.icon2:SetTexture(itemIcon(r.id)); b.icon2:Show()
+                b.left:ClearAllPoints(); b.left:SetPoint("LEFT", 24, 0)
+                b.left:SetText((r.name or itemName(r.id)) .. " ×" .. r.quantity)
+                local recent = Cart.Recent(r)
+                b.mid:SetText(r.savedPrice and ns.MoneyShort(r.savedPrice, 10) or "—")
+                local prefix = recent and r.savedPrice and recent ~= r.savedPrice
+                    and (recent < r.savedPrice and "|cff7ddc8a↓ " or "|cffffb56d↑ ") or ""
+                b.right:SetText(recent and (prefix .. ns.MoneyShort(recent, 10) .. (prefix ~= "" and "|r" or "")) or "—")
+            elseif detail then
                 b.icon2:Hide()
                 b.left:ClearAllPoints(); b.left:SetPoint("LEFT", 6, 0)
                 b.left:SetText(ns.MoneyShort(r.price))
@@ -753,7 +832,7 @@ function T.RenderPanel()
         else b:Hide() end
     end
     for i = count + 1, #(P.list or {}) do P.list[i]:Hide() end
-    P.status:SetText(state.status or "")
+    P.status:SetText(cart and (#list == 0 and ns.Text("cartEmpty") or ns.Text("cartRowHint")) or (state.status or ""))
 end
 function T.CreatePanel()
     local UI = ns.UI
@@ -761,6 +840,7 @@ function T.CreatePanel()
     P = UI.Frame("Frame", "EzWoWBagsAuctionPanel", UIParent)
     P:SetSize(310, 520); P:EnableMouse(true); P:SetClampedToScreen(true)
     UI.Surface(P)
+    if ns.Skin then ns.Skin.Window(P) end
     P.brand = P:CreateTexture(nil, "ARTWORK"); P.brand:SetSize(20, 20); P.brand:SetPoint("TOPLEFT", 10, -7)
     P.brand:SetTexture("Interface\\AddOns\\EzWoW-Bags\\Media\\Icon")
     P.title = UI.Label(P, "", 13); P.title:SetPoint("TOPLEFT", 36, -11); P.title:SetTextColor(unpack(UI.Theme.accent))
@@ -768,28 +848,38 @@ function T.CreatePanel()
     P.line:SetHeight(2); P.line:SetColorTexture(unpack(UI.Theme.accent))
     P.close = UI.CloseButton(P, function() P.dismissed = true; P:Hide() end)
     P.close:ClearAllPoints(); P.close:SetPoint("TOPRIGHT", -6, -5); P.close:SetSize(22, 22)
-    P.search = UI.Edit(P, 200); P.search:SetPoint("TOPLEFT", 12, -42)
+    P.buyTab = UI.Button(P, "", 78, function() changeBuyView("browse") end)
+    P.buyTab:SetPoint("TOPLEFT", 12, -41); P.buyTab:SetHeight(22)
+    P.cartTab = UI.Button(P, "", 92, function() changeBuyView("cart") end)
+    P.cartTab:SetPoint("LEFT", P.buyTab, "RIGHT", 6, 0); P.cartTab:SetHeight(22)
+    P.addCart = UI.Button(P, "", 103, function()
+        if state.view ~= "detail" then return end
+        local offer = availableOffer()
+        saveCart(state.key, state.itemID, P.qty:GetText(), offer and offer.price, state.commodity, offer and offer.link)
+    end)
+    P.addCart:SetPoint("TOPRIGHT", -12, -41); P.addCart:SetHeight(22)
+    P.search = UI.Edit(P, 200); P.search:SetPoint("TOPLEFT", 12, -42 - BUY_TOP)
     P.search:SetScript("OnEnterPressed", function(self) self:ClearFocus(); T.Browse(self:GetText()) end)
     P.go = UI.Button(P, "", 76, function() P.search:ClearFocus(); T.Browse(P.search:GetText()) end)
     P.go:SetPoint("LEFT", P.search, "RIGHT", 6, 0)
     P.back = UI.Button(P, "", 74, function()
-        state.view, state.offset, state.status = "browse", 0, nil; T.RenderPanel()
+        changeBuyView(state.returnToCart and "cart" or "browse")
     end)
-    P.back:SetPoint("TOPLEFT", 12, -72); P.back:SetHeight(22)
+    P.back:SetPoint("TOPLEFT", 12, -72 - BUY_TOP); P.back:SetHeight(22)
     P.itemLabel = UI.Label(P, "", 12); P.itemLabel:SetWidth(200); if P.itemLabel.SetWordWrap then P.itemLabel:SetWordWrap(false) end
-    P.qtyLabel = UI.Label(P, "", 11); P.qtyLabel:SetPoint("TOPLEFT", 14, -106)
-    P.qty = UI.Edit(P, 56, 22); P.qty:SetPoint("TOPLEFT", 64, -100); P.qty:SetNumeric(true); P.qty:SetText("1")
+    P.qtyLabel = UI.Label(P, "", 11); P.qtyLabel:SetPoint("TOPLEFT", 14, -106 - BUY_TOP)
+    P.qty = UI.Edit(P, 56, 22); P.qty:SetPoint("TOPLEFT", 64, -100 - BUY_TOP); P.qty:SetNumeric(true); P.qty:SetText("1")
     P.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     P.qty:SetScript("OnTextChanged", function(_, user) if user then T.UpdateEstimate() end end)
     P.cheapest = UI.Button(P, "", 150, function() P.qty:ClearFocus(); T.BuyCheapest() end)
     P.cheapest:SetPoint("LEFT", P.qty, "RIGHT", 8, 0); P.cheapest:SetHeight(22)
     P.shiftHint = UI.Label(P, "", 10); P.shiftHint:SetPoint("LEFT", P.qty, "RIGHT", 8, 0); P.shiftHint:SetWidth(170)
     P.shiftHint:SetTextColor(unpack(UI.Theme.muted))
-    UI.HeadBand(P, -127)
-    P.headLeft = UI.Label(P, "", 10); P.headLeft:SetPoint("TOPLEFT", 18, -132); P.headLeft:SetTextColor(unpack(UI.Theme.muted))
-    P.headMid = UI.Label(P, "", 10); P.headMid:SetPoint("TOPLEFT", 150, -132); P.headMid:SetWidth(52); P.headMid:SetJustifyH("RIGHT")
+    P.columnBand = UI.HeadBand(P, -127 - BUY_TOP)
+    P.headLeft = UI.Label(P, "", 10); P.headLeft:SetTextColor(unpack(UI.Theme.muted))
+    P.headMid = UI.Label(P, "", 10); P.headMid:SetJustifyH("RIGHT")
     P.headMid:SetTextColor(unpack(UI.Theme.muted))
-    P.headRight = UI.Label(P, "", 10); P.headRight:SetPoint("TOPRIGHT", -18, -132); P.headRight:SetJustifyH("RIGHT")
+    P.headRight = UI.Label(P, "", 10); P.headRight:SetJustifyH("RIGHT")
     P.headRight:SetTextColor(unpack(UI.Theme.muted))
     P.status = UI.Label(P, "", 11); P.status:SetPoint("BOTTOMLEFT", 12, 10); P.status:SetWidth(286)
     P.status:SetJustifyV("BOTTOM"); P.status:SetTextColor(unpack(UI.Theme.muted))
@@ -798,6 +888,14 @@ function T.CreatePanel()
         state.offset = math.max(0, state.offset - delta * 3); T.RenderPanel()
     end)
     P:SetScript("OnShow", function() T.RenderPanel() end)
+    local elapsed, revision = 0, nil
+    P:SetScript("OnUpdate", function(_, dt)
+        if state.view ~= "cart" or not ns.Auction then return end
+        elapsed = elapsed + dt
+        if elapsed < 1 then return end
+        elapsed = 0
+        if revision ~= ns.Auction.revision then revision = ns.Auction.revision; T.RenderPanel() end
+    end)
     P:Hide()
     if ah then T.Dock(ah) end
 end
@@ -848,14 +946,15 @@ function T.Follow(itemKey)
     local itemID = num(itemKey.itemID)
     if not itemID then return end
     local info = keyInfo(itemKey)
+    state.returnToCart = state.view == "detail" and state.returnToCart and Cart.Key(state.key) == Cart.Key(itemKey)
     state.view, state.key, state.itemID, state.rows, state.offset = "detail", itemKey, itemID, {}, 0
-    state.commodity = info and info.isCommodity
+    state.commodity, state.total = info and info.isCommodity, nil
     state.waitDetail = true
     T.SetStatus(ns.Text("buySearching"))
     T.RenderPanel()
     -- results the game already had arrive with no new event: read them shortly
     C_Timer.After(0.5, function()
-        if not (state.waitDetail and state.itemID == itemID) then return end
+        if not (state.waitDetail and state.view == "detail" and Cart.Key(state.key) == Cart.Key(itemKey)) then return end
         if not searchResultsReady(itemKey, itemID, state.commodity) then return end
         if state.commodity then detailEvent(itemID, nil) else detailEvent(nil, itemKey) end
     end)

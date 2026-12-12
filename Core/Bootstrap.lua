@@ -45,7 +45,7 @@ function ns.InitDB()
     for k, v in pairs(ns.defaults) do
         if type(db.settings[k]) ~= type(v) then db.settings[k] = ns.Copy(v) end
     end
-    for _, key in ipairs({ "characters", "markets", "history", "locks" }) do
+    for _, key in ipairs({ "characters", "markets", "history", "locks", "auctionCart" }) do
         if type(db[key]) ~= "table" then db[key] = {} end
     end
     local s = db.settings
@@ -155,6 +155,7 @@ function ns.MergeEmptyRealm(db, name)
     if type(own) == "table" and not plainText(own.realm) then own.realm = ns.realm end
     local faction = UnitFactionGroup("player") or "Unknown"
     local emptyMarket, market = ":" .. faction, ns.market
+    if ns.AuctionCart and type(db.auctionCart) == "table" then ns.AuctionCart.MergeMarket(db.auctionCart, emptyMarket, market) end
     if type(db.markets) == "table" and type(db.markets[emptyMarket]) == "table" then
         local from = db.markets[emptyMarket]
         local to = type(db.markets[market]) == "table" and db.markets[market] or {}

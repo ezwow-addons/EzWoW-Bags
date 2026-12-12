@@ -82,6 +82,7 @@ function UI.SetIcon(button, texture)
 end
 function UI.Selected(button, selected)
     button.selected = selected and true or false
+    if ns.Skin then ns.Skin.Select(button, button.selected) end
     if not button.selectionLine then
         button.selectionLine = button:CreateTexture(nil, "OVERLAY")
         button.selectionLine:SetPoint("BOTTOMLEFT", 1, 1); button.selectionLine:SetPoint("BOTTOMRIGHT", -1, 1); button.selectionLine:SetHeight(3)
@@ -99,6 +100,7 @@ end
 -- Flat list rows: alternating shades and no border; the current row gets the accent look.
 function UI.PaintRow(b, index, selected)
     b.rowIndex, b.rowSelected = index, selected and true or false
+    if ns.Skin then ns.Skin.Row(b, b.rowSelected) end
     if b.selectionLine then b.selectionLine:Hide() end
     if b.rowSelected then
         b:SetBackdropColor(.31, .225, .135, .95); b:SetBackdropBorderColor(unpack(UI.Theme.accent))
@@ -109,6 +111,7 @@ function UI.PaintRow(b, index, selected)
 end
 function UI.FlatRow(b)
     b:HookScript("OnLeave", function(self) if self.rowIndex then UI.PaintRow(self, self.rowIndex, self.rowSelected) end end)
+    if ns.Skin then ns.Skin.FlatRow(b) end
 end
 -- The main action of a panel: accent colours (dim when it can't be used yet).
 local function paintPrimary(b)
@@ -122,6 +125,7 @@ local function paintPrimary(b)
 end
 function UI.Primary(b, on)
     b.primaryOn = on ~= false
+    if ns.Skin then ns.Skin.Button(b, "gold") end
     if not b.primaryHooked then
         b.primaryHooked = true
         b:HookScript("OnLeave", paintPrimary)
@@ -134,6 +138,7 @@ function UI.Tick(parent, size)
     size = size or 14
     local f = UI.Frame("Frame", nil, parent); f:SetSize(size, size)
     f:SetBackdrop({ bgFile = white, edgeFile = white, edgeSize = 1 })
+    if ns.Skin then ns.Skin.Input(f) end
     f.mark = f:CreateTexture(nil, "OVERLAY"); f.mark:SetPoint("CENTER", 1, 0); f.mark:SetSize(size + 8, size + 8)
     f.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); f.mark:SetVertexColor(unpack(UI.Theme.accent))
     function f:SetChecked(on)
@@ -156,6 +161,7 @@ function UI.HeadBand(parent, y)
 end
 function UI.Chrome(frame, title)
     UI.Surface(frame)
+    if ns.Skin then ns.Skin.Window(frame) end
     frame.headerBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1); frame.headerBg:SetPoint("TOPLEFT", 1, -1); frame.headerBg:SetPoint("TOPRIGHT", -1, -1)
     frame.headerBg:SetHeight(56); frame.headerBg:SetColorTexture(unpack(UI.Theme.panel))
     frame.brandIcon = frame:CreateTexture(nil, "ARTWORK"); frame.brandIcon:SetSize(UI.Sizes.titleIcon, UI.Sizes.titleIcon); frame.brandIcon:SetPoint("TOPLEFT", 14, -14)
@@ -167,10 +173,12 @@ function UI.Chrome(frame, title)
     if frame.subtitle.SetWordWrap then frame.subtitle:SetWordWrap(false) end
     frame.brandLine = frame:CreateTexture(nil, "ARTWORK"); frame.brandLine:SetPoint("TOPLEFT", 1, -55)
     frame.brandLine:SetPoint("TOPRIGHT", -1, -55); frame.brandLine:SetHeight(2); frame.brandLine:SetColorTexture(unpack(UI.Theme.accent))
+    if ns.Skin then ns.Skin.Header(frame, frame.brandLine, frame.headerBg) end
 end
 function UI.Button(parent, text, width, callback, icon)
     local b = UI.Frame("Button", nil, parent); b:SetSize(width or 80, UI.Sizes.button)
     UI.Surface(b, unpack(UI.Theme.panel))
+    if ns.Skin then ns.Skin.Button(b) end
     b.text = UI.Label(b, text); b.text:SetPoint("CENTER"); b.text:SetWidth((width or 80) - 8); b.text:SetJustifyH("CENTER")
     b:SetScript("OnClick", callback)
     b:SetScript("OnMouseDown", function(self) self.text:SetPoint("CENTER", 1, -1) end)
@@ -187,14 +195,87 @@ end
 function UI.Edit(parent, width, height)
     local e = UI.Frame("EditBox", nil, parent); e:SetSize(width, height or 25)
     UI.Surface(e, unpack(UI.Theme.input)); e:SetFontObject("GameFontHighlightSmall")
+    if ns.Skin then ns.Skin.Input(e) end
     e:SetTextInsets(8, 8, 2, 2); e:SetAutoFocus(false)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     return e
+end
+function ns.CreateItemNoteButton(parent)
+    local editor
+    local function pickItem()
+        local kind, id, link = GetCursorInfo()
+        if kind ~= "item" or type(id) ~= "number" or id <= 0 or editor.itemID then return end
+        if ns.API.InCombat() then ns.Print(ns.Text("combat")); return end
+        ClearCursor()
+        editor.itemID = id
+        editor:SetHeight(142)
+        editor.target.text:SetText(ns.API.Info(link or id) or ("#" .. id))
+        editor.input:SetText(ns.GetItemNote(id) or "")
+        editor.input:Show()
+        editor.hint:Show()
+        editor.save:Show()
+        editor.input:SetFocus()
+    end
+    local function open(button)
+        if not editor then
+            editor = UI.Frame("Frame", nil, parent)
+            editor:Hide()
+            editor:SetSize(300, 76)
+            editor:SetFrameStrata("DIALOG")
+            editor:SetClampedToScreen(true)
+            editor:EnableMouse(true)
+            editor:SetPoint("BOTTOMRIGHT", button, "TOPRIGHT", 0, 4)
+            UI.Surface(editor)
+            if ns.Skin then ns.Skin.Window(editor) end
+            editor.title = UI.Label(editor, "")
+            editor.title:SetPoint("TOPLEFT", 12, -12)
+            UI.CloseButton(editor, function() editor:Hide() end)
+            editor.target = UI.Button(editor, "", 276, pickItem)
+            editor.target:SetPoint("TOPLEFT", 12, -40)
+            editor.target:SetScript("OnReceiveDrag", pickItem)
+            editor.input = UI.Edit(editor, 276)
+            editor.input:SetPoint("TOPLEFT", 12, -70)
+            editor.input:SetMaxLetters(80)
+            editor.hint = UI.Label(editor, "")
+            editor.hint:SetPoint("LEFT", editor, "BOTTOMLEFT", 12, 22)
+            editor.hint:SetWidth(197)
+            local function save()
+                if not editor.itemID then return end
+                ns.SetItemNote(editor.itemID, editor.input:GetText())
+                editor:Hide()
+            end
+            editor.save = UI.Button(editor, "", 70, save)
+            editor.save:SetPoint("BOTTOMRIGHT", -12, 10)
+            editor.input:SetScript("OnEnterPressed", save)
+            editor.input:SetScript("OnEscapePressed", function() editor:Hide() end)
+            editor:SetScript("OnHide", function()
+                editor.input:ClearFocus()
+                editor.itemID = nil
+            end)
+            parent:HookScript("OnHide", function() editor:Hide() end)
+        end
+        if not editor:IsShown() then
+            editor:SetHeight(76)
+            editor.title:SetText(ns.Text("itemNote"))
+            editor.target.text:SetText(ns.Text("noteTarget"))
+            editor.hint:SetText(ns.Text("noteHint"))
+            editor.save.text:SetText(ns.Text("saveNote"))
+            editor.input:Hide()
+            editor.hint:Hide()
+            editor.save:Hide()
+            editor:Show()
+        end
+        pickItem()
+    end
+    local button = UI.Button(parent, ns.Text("itemNote"), 110, open)
+    button:SetScript("OnReceiveDrag", open)
+    return button
 end
 function UI.CloseButton(parent, callback)
     local button = UI.Frame("Button", nil, parent); button:SetSize(UI.Sizes.close, UI.Sizes.close)
     button:SetPoint("TOPRIGHT", -14, -16); button:SetFrameLevel(parent:GetFrameLevel() + 5)
     UI.Surface(button, unpack(UI.Theme.bg))
+    if ns.Skin then ns.Skin.Button(button, "red") end
     button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormal"); button.text:SetPoint("CENTER")
     button.text:SetText("X"); button.text:SetTextColor(unpack(UI.Theme.muted))
     button:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(UI.Theme.warn)); self.text:SetTextColor(unpack(UI.Theme.warn)) end)
@@ -204,6 +285,7 @@ function UI.CloseButton(parent, callback)
 end
 function UI.Check(parent, text, checked, callback)
     local b = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate"); b:SetSize(24, 24)
+    if ns.Skin then ns.Skin.Check(b) end
     b:SetChecked(checked)
     b.label = UI.Label(b, text); b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
     b:SetScript("OnClick", function(self) callback(self:GetChecked() and true or false) end)
@@ -219,6 +301,7 @@ function UI.Menu(title, entries)
         menu = UI.Frame("Frame", nil, UIParent); ns.menu = menu
         menu.buttons = {}; menu.label = UI.Label(menu, ""); menu.label:SetPoint("TOPLEFT", 12, -12)
         UI.Surface(menu)
+        if ns.Skin then ns.Skin.Card(menu) end
         menu:EnableMouse(true)   -- a click on the drawn menu stays on it
     end
     menu:SetFrameStrata("DIALOG"); menu:SetSize(280, 42 + #entries * 28)
@@ -244,6 +327,7 @@ function ns.CharacterMenu()
     if not menu then
         menu = UI.Frame("Frame", "EzWoWBagsCharacterCombo", ns.window); ns.characterCombo = menu
         UI.Surface(menu); menu:SetFrameStrata("DIALOG"); menu:EnableMouse(true)
+        if ns.Skin then ns.Skin.Card(menu) end
         menu.buttons, menu.offset = {}, 0
         menu:EnableMouseWheel(true)
         menu:SetScript("OnMouseWheel", function(self, delta)

@@ -14,7 +14,7 @@ function ns.Price(id)
     return market and market.items and market.items[id]
 end
 function ns.BuildModel(snapshot, query)
-    local predicate, err = ns.Search.Compile(query)
+    local predicate, err = ns.Search.Compile(query, true)
     if not predicate then return {}, err end
     local sections, map = {}, {}
     for _, raw in ipairs(snapshot and snapshot.items or {}) do

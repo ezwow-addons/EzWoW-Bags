@@ -287,7 +287,27 @@ end
 -- "[A] x2, [B], 1 gold 5 silver" pieces of one side
 local function sidePieces(items, copper)
     local pieces = {}
-    for _, it in ipairs(items or {}) do pieces[#pieces + 1] = it.link .. (it.count > 1 and (" x" .. it.count) or "") end
+    local totals, order = {}, {}
+    for _, it in ipairs(items or {}) do
+        local key = it.link
+        local payload = key:match("|Hitem:([^|]+)|h")
+        if payload then
+            local fields = {}
+            for field in (payload .. ":"):gmatch("(.-):") do fields[#fields + 1] = field end
+            -- The unique ID identifies a physical copy. Random-suffix gear can use it
+            -- as a stat seed, so keep it there as well as all variant/bonus fields.
+            if fields[8] and (tonumber(fields[7]) or 0) == 0 then fields[8] = "" end
+            key = "item:" .. table.concat(fields, ":")
+        end
+        if not totals[key] then
+            totals[key] = { link = it.link, count = 0 }
+            order[#order + 1] = totals[key]
+        end
+        totals[key].count = totals[key].count + it.count
+    end
+    for _, it in ipairs(order) do
+        pieces[#pieces + 1] = it.link .. (it.count > 1 and (" x" .. it.count) or "")
+    end
     if (copper or 0) > 0 then pieces[#pieces + 1] = plainMoney(copper) end
     return pieces
 end

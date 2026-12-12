@@ -155,13 +155,17 @@ local function secureExtras(self)
         GameTooltip:Show()
     end
 end
--- If the window ever reports itself protected, in combat it can't be moved, resized, scaled,
--- shown or hidden; then combat updates only change counts, icons and cooldowns, and the full
--- layout runs again once combat ends. Otherwise existing item buttons are re-anchored freely.
+-- If the window or an item button is protected, leave its layout in place during combat.
+-- Counts, icons and cooldowns can still update until the deferred layout runs.
 function ns.LayoutLocked()
     local f = ns.window
     if not f or not (InCombatLockdown and InCombatLockdown()) then return false end
-    return type(f.IsProtected) == "function" and f:IsProtected() and true or false
+    if type(f.IsProtected) == "function" and f:IsProtected() then return true end
+    -- The container template can be protected even if its window is not.
+    for _, button in pairs(secureSlots) do
+        if button and type(button.IsProtected) == "function" and button:IsProtected() then return true end
+    end
+    return false
 end
 local function secureSlot(bag, slot)
     local key = bag .. ":" .. slot
@@ -341,6 +345,7 @@ function ns.RegisterTooltipRows()
                 ns.market or "", ns.LangIndex(), epoch, counts, price and price.unit or "", price and price.time or "",
                 ns.cfg.tooltipTrend and ns.History.TrendVersion(id) or "-", ns.Locks.Kind(id) or "",
                 tostring(ns.RecipeAddonShowsUses()), tostring(ns.Auction.TooltipActive()), tostring(ns.TooltipShowsTrend()),
+                ns.GetItemNote(id) or "",
             }, ":")
         end,
         rows = function(ctx)
@@ -371,6 +376,8 @@ function ns.AddTooltipInfo(tip, id)
     end
 end
 function ns.AddTooltipItemLines(tip, id)
+    local note = ns.GetItemNote(id)
+    if note then tip:AddLine(ns.Text("itemNote") .. ": " .. note:gsub("|", "||"), .55, .86, .94, true) end
     local uses, names = ns.ReagentUses[id], {}
     for _, skill in ipairs(uses or {}) do names[#names + 1] = ns.ProfessionText(skill) end
     if #names > 0 and not ns.RecipeAddonShowsUses() then tip:AddLine(ns.T("materials") .. ": " .. table.concat(names, ", "), .94, .72, .42, true) end
@@ -591,6 +598,9 @@ function ns.CreateWindow()
     local close = UI.CloseButton(f, function() ns.Hide() end)
     local opts = UI.Button(f, ns.T("settings"), 80, function() ns.ToggleOptions() end); opts:SetPoint("RIGHT", close, "LEFT", -6, 0)
     f.optionsButton = opts
+    f.noteButton = ns.CreateItemNoteButton(f)
+    f.noteButton:SetPoint("RIGHT", opts, "LEFT", -6, 0)
+    f.subtitle:SetPoint("RIGHT", f.noteButton, "LEFT", -8, 0)
     f.character = UI.Button(f, "", 210, function() ns.CharacterMenu() end); f.character:SetPoint("TOPLEFT", 16, -101)
     UI.SetIcon(opts, UI.icons.settings); UI.SetIcon(f.character, UI.icons.characters)
     f.tabs = {}
@@ -633,6 +643,7 @@ function ns.CreateWindow()
     f.sideScroll = CreateFrame("ScrollFrame", nil, f)
     f.sideScroll:SetPoint("TOPLEFT", 12, -158); f.sideScroll:SetSize(130, 407)
     f.sidebar = UI.Frame("Frame", nil, f.sideScroll); f.sidebar:SetSize(130, 407); UI.Surface(f.sidebar, .07, .11, .14)
+    if ns.Skin then ns.Skin.Card(f.sidebar) end
     f.sideScroll:SetScrollChild(f.sidebar); f.sideScroll:EnableMouseWheel(true)
     f.sideScroll:SetScript("OnMouseWheel", function(self, delta)
         self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange(), self:GetVerticalScroll() - delta * 54)))
@@ -879,6 +890,7 @@ end
 function ns.RenderCurrencies()
     local f = ns.window
     if not f then return end
+    if ns.LayoutLocked() then ns.layoutPending = true; return end
     local list, live = nil, ns.selected == ns.player
     if ns.mode ~= "prices" and not ns.moveQueue then
         if live then ns.SaveCurrencies() end
@@ -1088,6 +1100,7 @@ function ns.Render(bagChange)
     f.title:SetText("EzWoW - Bags")
     f.subtitle:SetText(ns.Text("subtitle"))
     f.optionsButton.text:SetText(ns.T("settings"))
+    f.noteButton.text:SetText(ns.Text("itemNote"))
     f.scan.text:SetText(ns.T("scan")); f.bagScan.text:SetText(ns.T("bagScan"))
     f.next.text:SetText(ns.T("next")); f.cancel.text:SetText(ns.T("stop"))
     f.clearNew.text:SetText(ns.T("new") .. " ✓")

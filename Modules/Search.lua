@@ -36,11 +36,15 @@ local function compare(a, op, b)
     elseif op == "<=" then return a <= b end
     return false
 end
-local function term(value)
+local function term(value, includeNotes)
     local field, op, rhs = value:match("^([%a]+)([!~=<>]+)(.+)$")
     if not field then
         local needle = value:lower()
-        return function(e) return (e.searchText or e.name or ""):lower():find(needle, 1, true) ~= nil end
+        return function(e)
+            if (e.searchText or e.name or ""):lower():find(needle, 1, true) then return true end
+            local note = includeNotes and ns.GetItemNote(e.id)
+            return note and note:lower():find(needle, 1, true) ~= nil or false
+        end
     end
     field, rhs = field:lower(), rhs:lower()
     if op ~= "=" and op ~= "==" and op ~= "!=" and op ~= "~=" and op ~= ">" and op ~= "<" and op ~= ">=" and op ~= "<=" then error("invalid operator", 0) end
@@ -59,7 +63,7 @@ local function term(value)
     if not number then error("invalid number or rarity: " .. rhs, 0) end
     return function(e) return compare(e[key] or -1, op, number) end
 end
-function Search.Compile(text)
+function Search.Compile(text, includeNotes)
     text = text or ""
     local ok, result = pcall(function()
         local ts, pos, depth = tokens(text), 1, 0
@@ -84,7 +88,7 @@ function Search.Compile(text)
                     if not ts[pos + 1] then error("missing field value", 0) end
                     word = word .. ts[pos] .. ts[pos + 1]; pos = pos + 2
                 end
-                node = term(word)
+                node = term(word, includeNotes)
             end
             depth = depth - 1
             return node

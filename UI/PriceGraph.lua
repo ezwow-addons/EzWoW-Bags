@@ -25,6 +25,7 @@ function G.Create(parent)
     local UI = ns.UI
     local f = UI.Frame("Frame", nil, parent)
     UI.Surface(f, .06, .085, .11, .98)
+    if ns.Skin then ns.Skin.Window(f) end
     f:SetHeight(G.HEIGHT)
     f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(20, 20); f.icon:SetPoint("TOPLEFT", 8, -7)
     f.icon:SetTexCoord(.07, .93, .07, .93)

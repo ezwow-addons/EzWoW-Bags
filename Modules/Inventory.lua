@@ -8,6 +8,24 @@ local countEpoch, countSize = 0, 0
 local updateTooltipCounts
 ns.tooltipCountVersion = 0
 ns.waitingInventory = {}
+-- A note describes an item type across the player's characters, independently of its slots.
+function ns.GetItemNote(id)
+    local notes = ns.db and ns.db.itemNotes
+    local note = type(notes) == "table" and notes[id]
+    if type(note) == "string" and note ~= "" then return note end
+end
+
+function ns.SetItemNote(id, text)
+    if not ns.db or type(id) ~= "number" or id < 1 or id ~= math.floor(id) or type(text) ~= "string" then return end
+    text = text:gsub("[%z\1-\31\127]", " "):match("^%s*(.-)%s*$")
+    local note = text ~= "" and text or nil
+    if ns.GetItemNote(id) == note then return end
+    if type(ns.db.itemNotes) ~= "table" then ns.db.itemNotes = {} end
+    ns.db.itemNotes[id] = note
+    ns.tooltipCountVersion = ns.tooltipCountVersion + 1
+    ns.Refresh()
+end
+
 -- Short profession names: { koKR, enUS, deDE, frFR, esES, ruRU, zhCN, zhTW }
 ns.professions = {
     [171] = { "연금", "Alchemy", "Alchemie", "Alchimie", "Alquimia", "Алхимия", "炼金", "鍊金" },
